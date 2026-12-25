@@ -550,6 +550,7 @@
     if (tab === "deck") view.innerHTML = deckView();
     else if (tab === "daily") view.innerHTML = dailyView();
     else if (tab === "favs") view.innerHTML = favsView();
+    else if (tab === "spill") view.innerHTML = spill ? spill.view() : "";
     else view.innerHTML = settingsView();
     bindTabContent();
     view.scrollTop = 0;
@@ -711,6 +712,7 @@
     }
 
     if (tab === "settings") bindSettings(view);
+    if (tab === "spill" && spill) spill.bind(view);
   }
 
   function openFavOverlay(lvl, idx) {
@@ -1172,12 +1174,24 @@
     $("#onboard-go").addEventListener("click", () => {
       state.level = chosen;
       state.onboarded = true;
+      // for en helt ny bruker er ingenting «nytt»
+      if (spill) spill.markIntroSeen();
       drawCard(chosen, true);
       save();
       root.innerHTML = "";
       renderTab();
     });
   }
+
+  /* ── Spillmodus (js/spill.js) ── */
+
+  const spill = self.SPILL
+    ? self.SPILL({
+        state, save, $, $$, esc, shuffle, toast, touchStreak, levelChips,
+        lue: NAVIDAD ? LUE_SVG : "",
+        rerender: () => { if (tab === "spill") renderTab(); },
+      })
+    : null;
 
   /* ── Oppstart ── */
 
@@ -1195,6 +1209,7 @@
   if (NAVIDAD) document.body.classList.add("navidad");
 
   if (location.hash === "#daily") tab = "daily";
+  if (location.hash === "#spill") tab = "spill";
 
   LEVELS.forEach(seedHistory);
   ensureQueue(state.level);
@@ -1206,6 +1221,7 @@
   resyncPush();
   if (matchMedia("(display-mode: standalone)").matches || state.notif.on) requestPersistentStorage();
   if (!state.onboarded) showOnboarding();
+  else if (spill) setTimeout(() => spill.announce(() => { tab = "spill"; renderTab(); }), 700);
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {

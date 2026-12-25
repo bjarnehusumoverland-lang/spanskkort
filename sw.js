@@ -1,5 +1,5 @@
 /* Sobremesas · service worker */
-const VERSION = "sobremesas-v26";
+const VERSION = "sobremesas-v27";
 const SHELL = [
   "./",
   "index.html",
@@ -11,6 +11,8 @@ const SHELL = [
   "assets/far.png",
   "css/style.css",
   "js/app.js",
+  "js/spill.js",
+  "js/data/juego-b1.js",
   "js/varsler.js",
   "js/push-config.js",
   "js/data/b1.js",

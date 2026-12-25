@@ -18,6 +18,33 @@ I tillegg: dagens kort (samme for alle hele dagen), favoritter, taletimer (2 min
 «X dager på rad»-teller, og fremdrift per nivå (kortene stokkes, ingen gjentakelser før
 du har vært gjennom alle).
 
+## Spill
+
+Fanen **Spill** er en egen modus for to spillere som deler på telefonen. Den som har
+turen kaster terningen, og terningen bestemmer kategori:
+
+- **Adivina** – les spørsmålet stille, bestem svaret ditt, les det høyt. Den andre gjetter.
+- **Explica** – forklar ordet på spansk uten å si det. 60 sekunder.
+- **Mímica** – mim. Den andre må si ordet på spansk. 60 sekunder.
+- **Categoría** – ordduell. Telefonen ligger mellom spillerne med én halvdel til hver.
+  Si et ord og trykk på din halvdel. Klokka går litt fortere for hvert ord, og den som
+  nøler for lenge, taper.
+- **Reto** – tungekrøll og små språkutfordringer. Den andre er dommer.
+- **Tú eliges** – velg kategori selv.
+
+I Adivina, Explica og Mímica går poenget til den som gjetter riktig. I Reto går det til den
+som tar utfordringen. Først til 3, 5 eller 10 kort vinner. Hver side av terningen kan slås av og på i fanen, så terningen bare veksler mellom
+kategoriene dere vil ha med.
+Et avbrutt spill kan fortsettes senere, og ord dere ikke rakk i Explica og Mímica samles
+under «Ord å øve på».
+
+De som hadde appen fra før, får én gang en melding om at Spill er nytt. Den merkes som
+sett idet den vises og kommer aldri igjen. Nye brukere får den ikke.
+
+Spillkortene ligger i `js/data/juego-b1.js` (204 kort). Foreløpig finnes de bare på B1.
+Et nytt nivå legges til som `js/data/juego-b2.js` med `self.JUEGO.B2 = { … }` i samme
+format, pluss en `<script>`-linje i `app.html` og en linje i `SHELL` i `sw.js`.
+
 ## Kjøre lokalt
 
 ```bash
@@ -117,7 +144,9 @@ css/landing.css       – landingssidens design (vinterkveld, snø, lysslynge)
 assets/familie.jpg    – forsidebildet
 app.html              – appskall
 css/style.css         – design (Fraunces + Inter, varm papir-palett)
-js/app.js             – all logikk (kortstokk, varsler, ics, tilstand)
+js/app.js             – logikk for kort, varsler, ics og tilstand
+js/spill.js           – spillmodusen (Spill-fanen)
+js/data/juego-b1.js   – spillkort for B1
 js/varsler.js         – varseltekstene
 js/push-config.js     – adresse og offentlig nøkkel for push-tjenesten
 js/data/{b1,b2,c1,c2}.js – 4 × 100 kort

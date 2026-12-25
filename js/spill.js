@@ -1,0 +1,993 @@
+/* Sobremesas · spillmodus («Spill»-fanen)
+   To spillere, én telefon: kast terningen, løs oppgaven på kortet, først til målet.
+   Lobbyen tegnes i fanen. Selve spillet går i fullskjerm over appen. */
+(function () {
+  "use strict";
+
+  const DATA = self.JUEGO || {};
+
+  const icon = (inner) =>
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + "</svg>";
+
+  const CATS = {
+    adivina: {
+      name: "Adivina", no: "Gjett svaret",
+      rule: "Gjett hva den andre svarer på spørsmålet.",
+      icon: icon('<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.7a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.3 1-1.3 1.9"/><path d="M12 16.7h.01"/>'),
+    },
+    explica: {
+      name: "Explica", no: "Forklar ordet",
+      rule: "Forklar ordet på spansk uten å si det.",
+      icon: icon('<path d="M5 5.5h14A1.5 1.5 0 0 1 20.5 7v8a1.5 1.5 0 0 1-1.5 1.5h-7L8 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5z"/><path d="M8 9.5h8M8 12.5h5"/>'),
+    },
+    mimica: {
+      name: "Mímica", no: "Mimelek",
+      rule: "Mim. Den andre sier ordet på spansk.",
+      icon: icon('<path d="M5 4.5h14V12a7 7 0 0 1-14 0z"/><path d="M9 9.5h.01M15 9.5h.01"/><path d="M9.3 13.3c1.6 1.6 3.8 1.6 5.4 0"/>'),
+    },
+    categoria: {
+      name: "Categoría", no: "Ordduell",
+      rule: "Ordduell. Den som nøler for lenge, taper.",
+      icon: icon('<path d="M12 3c1 3 4.5 5 4.5 9.5a4.5 4.5 0 0 1-9 0c0-1.8.8-3 1.8-4 .3 1.4 1 2.2 1.7 2.5C10.6 8.5 11 5.5 12 3z"/>'),
+    },
+    reto: {
+      name: "Reto", no: "Utfordring",
+      rule: "Tungekrøll og små språkutfordringer.",
+      icon: icon('<path d="M13 3 5.5 13.5H11l-1 7.5 7.5-10.5H12z"/>'),
+    },
+    elige: {
+      name: "Tú eliges", no: "Velg selv",
+      rule: "Velg kategori selv.",
+      icon: icon('<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>'),
+    },
+  };
+
+  const FACES = ["adivina", "explica", "mimica", "categoria", "reto", "elige"];
+  const PLAYABLE = FACES.filter((f) => f !== "elige");
+  const WORD_SECS = 60;                                 // Explica og Mímica
+  const DUEL_SECS = { B1: 8, B2: 7, C1: 6, C2: 5 };     // per ord i duellen, ved start
+  const DUEL_MIN = 4;
+  const DEFAULT_NAMES = ["Mamá", "Papá"];
+  const AVATARS = ["assets/mor.png", "assets/far.png"];
+  const DIE_SVG = icon('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01" stroke-width="2.6"/>');
+  const PAUSE_SVG = icon('<path d="M9 6v12M15 6v12"/>');
+
+  self.SPILL = function (api) {
+    const { state, save, $, $$, esc, shuffle, toast, touchStreak, rerender, levelChips, lue } = api;
+
+    /* ── Tilstand ── */
+
+    state.juego = Object.assign(
+      { names: DEFAULT_NAMES.slice(), target: 5, sound: true, cats: {}, game: null, queues: {}, repaso: [], stats: { played: 0, wins: [0, 0] } },
+      state.juego || {}
+    );
+    const J = () => state.juego;
+    const game = () => J().game;
+    const name = (p) => J().names[p] || DEFAULT_NAMES[p];
+
+    /* Sidene på terningen kan slås av og på. Alt er med til noe annet er valgt. */
+    const catOn = (f) => J().cats[f] !== false;
+
+    function playableOn() {
+      const list = PLAYABLE.filter(catOn);
+      return list.length ? list : PLAYABLE.slice();
+    }
+
+    // «Tú eliges» gir bare mening når det finnes noe å velge mellom
+    function activeFaces() {
+      const list = playableOn();
+      return catOn("elige") && list.length > 1 ? list.concat("elige") : list;
+    }
+
+    function contentLevel() {
+      return DATA[state.level] ? state.level : "B1";
+    }
+
+    function hasContent() {
+      return !!DATA.B1;
+    }
+
+    /* Bunken per kategori stokkes, og ingen kort kommer igjen før alle er brukt */
+    function draw(level, cat) {
+      const list = DATA[level][cat];
+      const all = (J().queues[level] = J().queues[level] || {});
+      let q = Array.isArray(all[cat]) ? all[cat].filter((i) => i < list.length) : [];
+      if (!q.length) q = shuffle([...Array(list.length).keys()]);
+      const idx = q.shift();
+      all[cat] = q;
+      return idx;
+    }
+
+    function cardOf(g) {
+      return DATA[g.level][g.cat][g.card];
+    }
+
+    function newGame(startTurn) {
+      J().game = {
+        scores: [0, 0],
+        turn: typeof startTurn === "number" ? startTurn : (Math.random() < 0.5 ? 0 : 1),
+        target: J().target,
+        level: contentLevel(),
+        phase: "roll",
+        cat: null,
+        card: null,
+        lastFace: null,
+        words: [],
+        last: null,
+        winner: null,
+      };
+      save();
+    }
+
+    /* Ord dere bommet på samles i en øveliste. Klarer dere ordet senere, strykes det. */
+    function logWord(g, ok) {
+      const c = cardOf(g);
+      g.words.push({ es: c[0], no: c[1], ok: ok });
+      const list = J().repaso;
+      const at = list.findIndex((w) => w[0] === c[0]);
+      if (ok && at >= 0) list.splice(at, 1);
+      if (!ok && at < 0) {
+        list.push([c[0], c[1]]);
+        if (list.length > 40) list.shift();
+      }
+    }
+
+    /* ── Lyd, vibrasjon og skjermlås ── */
+
+    let actx = null;
+    function audio() {
+      if (!J().sound) return null;
+      try {
+        actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+        if (actx.state === "suspended") actx.resume();
+      } catch (e) { actx = null; }
+      return actx;
+    }
+
+    function beep(freq, dur, delay, vol) {
+      const ctx = audio();
+      if (!ctx) return;
+      try {
+        const t = ctx.currentTime + (delay || 0);
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(vol || 0.16, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + dur + 0.03);
+      } catch (e) { /* uten lyd går det også */ }
+    }
+
+    function buzz(pattern) {
+      try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) { /* ignorer */ }
+    }
+
+    const sound = {
+      tick: () => beep(990, 0.05, 0, 0.07),
+      tap: () => beep(740, 0.07, 0, 0.12),
+      warn: () => beep(660, 0.08, 0, 0.14),
+      land: () => { beep(392, 0.1); beep(587, 0.16, 0.09); },
+      point: () => { beep(523, 0.12); beep(659, 0.12, 0.11); beep(784, 0.26, 0.22); buzz(40); },
+      miss: () => { beep(330, 0.16); beep(247, 0.3, 0.15); },
+      timeout: () => { beep(440, 0.16); beep(349, 0.16, 0.17); beep(262, 0.45, 0.34); buzz([120, 60, 220]); },
+      win: () => { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => beep(f, i === 5 ? 0.5 : 0.13, i * 0.12)); buzz([60, 40, 60, 40, 200]); },
+    };
+
+    let wake = null;
+    async function keepAwake(on) {
+      try {
+        if (on && !wake && navigator.wakeLock) {
+          wake = await navigator.wakeLock.request("screen");
+          wake.addEventListener("release", () => { wake = null; });
+        } else if (!on && wake) {
+          const w = wake;
+          wake = null;
+          await w.release();
+        }
+      } catch (e) { /* støttes ikke overalt, og det er greit */ }
+    }
+
+    /* ── Klokker ── */
+
+    let clock = null;
+    let spinTimer = null;
+    let pending = [];
+    let rolling = false;
+
+    function startClock(fn) {
+      stopClock();
+      clock = setInterval(fn, 100);
+      fn();
+    }
+
+    function stopClock() {
+      if (clock) clearInterval(clock);
+      clock = null;
+    }
+
+    function later(fn, ms) {
+      pending.push(setTimeout(fn, ms));
+    }
+
+    function stopAll() {
+      stopClock();
+      if (spinTimer) clearInterval(spinTimer);
+      spinTimer = null;
+      pending.forEach(clearTimeout);
+      pending = [];
+      rolling = false;
+    }
+
+    function mmss(ms) {
+      const s = Math.max(0, Math.ceil(ms / 1000));
+      return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    }
+
+    function reducedMotion() {
+      return !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+    }
+
+    /* ── Lobby (i fanen) ── */
+
+    function avatar(p) {
+      if (name(p) === DEFAULT_NAMES[p]) {
+        const hat = lue ? `<span class="j-avatar-hat">${lue.replace("peek-lue", "j-lue")}</span>` : "";
+        return `<span class="j-avatar ${p === 0 ? "mor" : "far"}"><span class="j-avatar-clip"><img src="${AVATARS[p]}" alt=""></span>${hat}</span>`;
+      }
+      return `<span class="j-avatar"><span class="j-avatar-clip j-initial">${esc(name(p).charAt(0).toUpperCase())}</span></span>`;
+    }
+
+    function lobbyView() {
+      if (!hasContent()) {
+        return `<div class="empty"><div class="big">Spillkortene mangler</div>Last appen på nytt med nett, så hentes de.</div>`;
+      }
+      const g = game();
+      const st = J().stats;
+      const top = g && g.phase !== "won"
+        ? `<div class="panel j-resume">
+            <h3>Dere er midt i et spill</h3>
+            <div class="j-resume-score">
+              ${avatar(0)}<span>${esc(name(0))}</span><b>${g.scores[0]} – ${g.scores[1]}</b><span>${esc(name(1))}</span>${avatar(1)}
+            </div>
+            <p class="desc">Først til ${g.target} kort · nivå ${g.level}</p>
+            <button class="btn-next" id="j-continue">Fortsett spillet →</button>
+            <button class="btn-secondary btn-danger" id="j-abandon">Avslutt dette spillet</button>
+          </div>`
+        : `<div class="panel">
+            <h3>Hvem spiller?</h3>
+            <p class="desc">Dere deler på telefonen. Kast terningen, løs oppgaven på kortet og samle poeng.</p>
+            <div class="j-names">
+              ${[0, 1].map((p) => `<label class="j-name">${avatar(p)}<input type="text" data-p="${p}" maxlength="14" value="${esc(name(p))}" aria-label="Navn på spiller ${p + 1}" autocomplete="off" autocapitalize="words"></label>`).join("")}
+            </div>
+            <div class="help-label" style="margin-top:14px">Først til</div>
+            <div class="j-targets">
+              ${[3, 5, 10].map((n) => `<button class="day-chip ${J().target === n ? "on" : ""}" data-target="${n}" aria-pressed="${J().target === n}">${n} kort</button>`).join("")}
+            </div>
+            <div class="row" style="margin-top:8px">
+              <label class="main" for="j-sound">Lyd</label>
+              <span class="switch"><input type="checkbox" id="j-sound" ${J().sound ? "checked" : ""}><span class="knob"></span></span>
+            </div>
+            <button class="btn-next" id="j-start">Start spillet →</button>
+          </div>`;
+
+      const note = DATA[state.level]
+        ? ""
+        : `<div class="j-note">Spillkortene finnes foreløpig bare på B1. Spillet bruker B1-kortene til de andre nivåene er klare.</div>`;
+
+      const repaso = J().repaso.length
+        ? `<div class="section-label">Ord å øve på</div>
+           <div class="panel">
+             <p class="desc">Ord dere ikke rakk i Explica og Mímica. De strykes når dere klarer dem.</p>
+             <div class="vocab">
+               ${J().repaso.slice().reverse().map((w) => `<div class="vocab-row"><span class="vocab-es" lang="es">${esc(w[0])}</span><span class="vocab-no">${esc(w[1])}</span></div>`).join("")}
+             </div>
+             <button class="btn-secondary" id="j-clear-repaso">Tøm listen</button>
+           </div>`
+        : "";
+
+      const stats = st.played
+        ? `<p class="about">${st.played} spill fullført · ${esc(name(0))} ${st.wins[0]} – ${st.wins[1]} ${esc(name(1))}</p>`
+        : "";
+
+      // Nivåvelgeren ligger øverst, på samme plass som i Kort-fanen
+      return `
+        ${levelChips()}
+        ${note}
+        ${top}
+        <div class="section-label">Kategorier på terningen</div>
+        <div class="panel j-rules">
+          <p class="desc">Slå av dem dere ikke vil ha med. Terningen veksler mellom resten.</p>
+          ${FACES.map((f) => `<div class="j-rule j-cat-${f} ${catOn(f) ? "" : "off"}">
+            <span class="j-rule-icon">${CATS[f].icon}</span>
+            <span class="j-rule-text"><b lang="es">${CATS[f].name}</b>${CATS[f].rule}</span>
+            <span class="switch"><input type="checkbox" data-cat="${f}" aria-label="${CATS[f].name} på terningen" ${catOn(f) ? "checked" : ""}><span class="knob"></span></span>
+          </div>`).join("")}
+          <p class="desc" style="margin:12px 0 0">I Adivina, Explica og Mímica går poenget til den som gjetter riktig. I Reto går det til den som tar utfordringen. I duellen vinner den som holder ut lengst.</p>
+        </div>
+        ${repaso}
+        ${stats}
+      `;
+    }
+
+    function bindLobby(view) {
+      $$(".j-name input", view).forEach((inp) =>
+        inp.addEventListener("change", () => {
+          const p = +inp.dataset.p;
+          J().names[p] = inp.value.trim().slice(0, 14) || DEFAULT_NAMES[p];
+          save();
+          rerender();
+        })
+      );
+
+      $$("[data-target]", view).forEach((b) =>
+        b.addEventListener("click", () => {
+          J().target = +b.dataset.target;
+          save();
+          rerender();
+        })
+      );
+
+      const snd = $("#j-sound", view);
+      if (snd) snd.addEventListener("change", () => {
+        J().sound = snd.checked;
+        save();
+        if (snd.checked) sound.tap();
+      });
+
+      // Bryterne virker med en gang, også midt i et spill. Fanen tegnes ikke
+      // på nytt, så man ikke mister plassen i lista.
+      $$(".j-rule input[data-cat]", view).forEach((inp) =>
+        inp.addEventListener("change", () => {
+          const f = inp.dataset.cat;
+          J().cats[f] = inp.checked;
+          if (!PLAYABLE.some(catOn)) {
+            J().cats[f] = true;
+            inp.checked = true;
+            toast("Minst én kategori må være med");
+            return;
+          }
+          inp.closest(".j-rule").classList.toggle("off", !inp.checked);
+          save();
+        })
+      );
+
+      const start = $("#j-start", view);
+      if (start) start.addEventListener("click", () => {
+        // navnefeltet kan ha fokus uten at «change» har rukket å fyre
+        $$(".j-name input", view).forEach((inp) => {
+          J().names[+inp.dataset.p] = inp.value.trim().slice(0, 14) || DEFAULT_NAMES[+inp.dataset.p];
+        });
+        newGame();
+        open();
+      });
+
+      const cont = $("#j-continue", view);
+      if (cont) cont.addEventListener("click", open);
+
+      const abandon = $("#j-abandon", view);
+      if (abandon) abandon.addEventListener("click", () => {
+        if (!confirm("Avslutte spillet? Stillingen går tapt.")) return;
+        J().game = null;
+        save();
+        rerender();
+      });
+
+      const clear = $("#j-clear-repaso", view);
+      if (clear) clear.addEventListener("click", () => {
+        J().repaso = [];
+        save();
+        rerender();
+      });
+    }
+
+    /* ── Spillet (fullskjerm) ── */
+
+    let isOpen = false;
+
+    function open() {
+      const g = game();
+      if (!g) return;
+      // Et kort som ble avbrutt midt i klokka, starter på nytt fra «gjør klar»
+      if (g.phase === "play") g.phase = "intro";
+      isOpen = true;
+      audio();
+      keepAwake(true);
+      render();
+    }
+
+    function close() {
+      const g = game();
+      stopAll();
+      if (g && g.phase === "play") g.phase = "intro";
+      if (g && g.phase === "won") J().game = null;
+      save();
+      isOpen = false;
+      keepAwake(false);
+      $("#overlay-root").innerHTML = "";
+      rerender();
+    }
+
+    function topHTML(g) {
+      return `<header class="j-top">
+        <button class="j-close" aria-label="Sett spillet på pause">${PAUSE_SVG}</button>
+        <div class="j-scores">
+          ${[0, 1].map((p) => `<div class="j-player ${g.turn === p ? "on" : ""}">${avatar(p)}<span class="j-pname">${esc(name(p))}</span><b>${g.scores[p]}</b></div>`).join("")}
+        </div>
+        <div class="j-target">til ${g.target}</div>
+      </header>`;
+    }
+
+    function render() {
+      const g = game();
+      stopAll();
+      if (!g) return close();
+      const root = $("#overlay-root");
+      const colored = g.cat && (g.phase === "intro" || g.phase === "play" || g.phase === "result");
+      const cls = "juego" + (colored ? " colored j-cat-" + g.cat : "") + (g.phase === "play" && g.cat === "categoria" ? " duel" : "");
+      const html =
+        g.phase === "roll" ? rollHTML(g) :
+        g.phase === "choose" ? chooseHTML(g) :
+        g.phase === "intro" ? introHTML(g) :
+        g.phase === "play" ? (g.cat === "categoria" ? duelHTML(g) : playHTML(g)) :
+        g.phase === "result" ? resultHTML(g) :
+        wonHTML(g);
+      root.innerHTML = `<div class="${cls}" data-phase="${g.phase}">${html}</div>`;
+
+      const el = root.firstElementChild;
+      $$(".j-close", el).forEach((b) => b.addEventListener("click", close));
+
+      if (g.phase === "roll") bindRoll(g, el);
+      else if (g.phase === "choose") bindChoose(g, el);
+      else if (g.phase === "intro") bindIntro(g, el);
+      else if (g.phase === "play") {
+        if (g.cat === "categoria") bindDuel(g, el);
+        else if (g.cat === "adivina") bindAdivina(g, el);
+        else if (g.cat === "reto") bindReto(g, el);
+        else bindWord(g, el);
+      }
+      else if (g.phase === "result") bindResult(g, el);
+      else bindWon(g, el);
+    }
+
+    function pick(g, cat) {
+      g.cat = cat;
+      g.card = draw(g.level, cat);
+      g.phase = "intro";
+    }
+
+    /* Terningen */
+
+    function rollHTML(g) {
+      return `${topHTML(g)}
+        <div class="j-center">
+          <div class="j-turn"><b>${esc(name(g.turn))}</b> kaster</div>
+          <button class="j-die-wrap" id="j-die" aria-label="Kast terningen">
+            <span class="j-die"><span class="j-die-face">${DIE_SVG}</span></span>
+          </button>
+          <div class="j-die-label" id="j-die-label" lang="es" aria-live="polite">&nbsp;</div>
+        </div>
+        <button class="j-btn gold" id="j-roll">Kast terningen</button>`;
+    }
+
+    function bindRoll(g, el) {
+      const wrap = $("#j-die", el);
+      const die = $(".j-die", el);
+      const face = $(".j-die-face", el);
+      const label = $("#j-die-label", el);
+      const btn = $("#j-roll", el);
+
+      const show = (f) => {
+        die.className = "j-die faced j-cat-" + f;
+        face.innerHTML = CATS[f].icon;
+      };
+
+      const roll = () => {
+        if (rolling) return;
+        rolling = true;
+        audio();
+        btn.disabled = true;
+        // aldri samme side to ganger på rad når det er nok sider å ta av
+        const faces = activeFaces();
+        const options = faces.length > 2 ? faces.filter((f) => f !== g.lastFace) : faces;
+        const result = options[Math.floor(Math.random() * options.length)];
+        let i = Math.floor(Math.random() * faces.length);
+        wrap.classList.add("rolling");
+        spinTimer = setInterval(() => {
+          show(faces[i++ % faces.length]);
+          sound.tick();
+        }, 90);
+        later(() => {
+          clearInterval(spinTimer);
+          spinTimer = null;
+          wrap.classList.remove("rolling");
+          wrap.classList.add("landed");
+          show(result);
+          label.textContent = CATS[result].name;
+          sound.land();
+          g.lastFace = result;
+          if (result === "elige") g.phase = "choose";
+          else pick(g, result);
+          save();
+          later(render, 850);
+        }, reducedMotion() ? 300 : 950);
+      };
+
+      wrap.addEventListener("click", roll);
+      btn.addEventListener("click", roll);
+    }
+
+    /* «Tú eliges» */
+
+    function chooseHTML(g) {
+      return `${topHTML(g)}
+        <div class="j-center">
+          <div class="j-bigicon gold">${CATS.elige.icon}</div>
+          <h2 class="j-cat-name" lang="es">Tú eliges</h2>
+          <p class="j-how"><b>${esc(name(g.turn))}</b> velger kategori.</p>
+        </div>
+        <div class="j-choices">
+          ${playableOn().map((f) => `<button class="j-choice j-cat-${f}" data-cat="${f}">${CATS[f].icon}<span><b lang="es">${CATS[f].name}</b>${CATS[f].no}</span></button>`).join("")}
+        </div>`;
+    }
+
+    function bindChoose(g, el) {
+      $$(".j-choice", el).forEach((b) =>
+        b.addEventListener("click", () => {
+          pick(g, b.dataset.cat);
+          save();
+          render();
+        })
+      );
+    }
+
+    /* Gjør klar: hvem holder telefonen, og hva skal skje */
+
+    function introHTML(g) {
+      const a = `<b>${esc(name(g.turn))}</b>`;
+      const b = `<b>${esc(name(1 - g.turn))}</b>`;
+      const only = `Bare ${esc(name(g.turn))} ser på skjermen`;
+      const t = {
+        adivina: { how: `${a} leser spørsmålet stille og bestemmer svaret sitt. Så leses det høyt, og ${b} får tre forsøk. Gjetter ${b} riktig, får ${b} kortet.`, go: "Vis spørsmålet", foot: only },
+        explica: { how: `${a} forklarer ordet på spansk uten å si det. ${b} har ${WORD_SECS} sekunder på å gjette, og får kortet hvis det er riktig.`, go: "Vis ordet og start klokka", foot: only },
+        mimica: { how: `${a} mimer uten en lyd. ${b} må si ordet på spansk innen ${WORD_SECS} sekunder, og får kortet hvis det er riktig.`, go: "Vis ordet og start klokka", foot: only },
+        categoria: { how: `Legg telefonen på bordet mellom dere. Si et ord i kategorien og trykk på din halvdel. Den som nøler for lenge, taper.`, go: "Til duellen", foot: `${esc(name(0))} sitter nederst, ${esc(name(1))} øverst` },
+        reto: { how: `${a} får en liten utfordring. ${b} er dommer.`, go: "Vis utfordringen", foot: "Begge kan se på skjermen" },
+      }[g.cat];
+      return `${topHTML(g)}
+        <div class="j-center">
+          <div class="j-bigicon">${CATS[g.cat].icon}</div>
+          <h2 class="j-cat-name" lang="es">${CATS[g.cat].name}</h2>
+          <div class="j-cat-no">${CATS[g.cat].no}</div>
+          <p class="j-how">${t.how}</p>
+        </div>
+        <button class="j-btn light" id="j-go">${t.go}</button>
+        <div class="j-foot">${t.foot}</div>`;
+    }
+
+    function bindIntro(g, el) {
+      $("#j-go", el).addEventListener("click", () => {
+        audio();
+        g.phase = "play";
+        save();
+        render();
+      });
+    }
+
+    /* Kortet: Adivina, Explica, Mímica og Reto deler oppsett */
+
+    function cardShell(g, clockText, panel, hint, actions) {
+      return `${topHTML(g)}
+        <div class="j-card">
+          <div class="j-card-head">
+            <span class="j-label" lang="es">${CATS[g.cat].icon}${CATS[g.cat].name}</span>
+            <span class="j-clock" id="j-clock" ${clockText ? "" : "hidden"}>${clockText || ""}</span>
+          </div>
+          ${panel}
+          <div class="j-bar" id="j-bar-wrap" ${clockText ? "" : "hidden"}><i id="j-bar"></i></div>
+          <p class="j-hint" id="j-hint">${hint}</p>
+        </div>
+        <div class="j-actions">${actions}</div>`;
+    }
+
+    function playHTML(g) {
+      const c = cardOf(g);
+      const other = esc(name(1 - g.turn));
+
+      if (g.cat === "adivina") {
+        const q = esc(c[0]).replace(/([¿¡])/g, '<span class="inverted">$1</span>');
+        return cardShell(g, "",
+          `<div class="j-panel">
+             <p class="j-q" lang="es">${q}</p>
+             <button class="j-no-toggle" id="j-no-toggle" aria-expanded="false">På norsk</button>
+             <p class="j-no" id="j-no" hidden>${esc(c[1])}</p>
+           </div>`,
+          `1. Bestem svaret ditt i stillhet. 2. Les spørsmålet høyt. 3. ${other} får tre forsøk, på spansk.`,
+          `<button class="j-btn ghost" data-ok="0">Bommet</button><button class="j-btn light" data-ok="1">Gjettet riktig</button>`);
+      }
+
+      if (g.cat === "reto") {
+        return cardShell(g, c.s ? mmss(c.s * 1000) : "",
+          `<div class="j-panel">
+             <div class="j-reto-title" lang="es">${esc(c.t)}</div>
+             ${c.es ? `<p class="j-reto-es" lang="es">${esc(c.es)}</p>` : ""}
+             <p class="j-reto-do">${esc(c.d)}</p>
+             ${c.s ? `<button class="j-start-clock" id="j-start-clock">Start klokka · ${c.s} sek</button>` : ""}
+           </div>`,
+          `${other} er dommer.`,
+          `<button class="j-btn ghost" data-ok="0">Ikke helt</button><button class="j-btn light" data-ok="1">Klarte det</button>`);
+      }
+
+      const mime = g.cat === "mimica";
+      return cardShell(g, mmss(WORD_SECS * 1000),
+        `<button class="j-panel j-word" id="j-word" aria-label="Skjul eller vis ordet">${wordHTML(c)}</button>`,
+        mime
+          ? "Trykk på ordet for å skjule det, så kan du legge fra deg telefonen og mime."
+          : "Forklar på spansk uten å si ordet. Trykk på ordet for å skjule det.",
+        `<button class="j-btn ghost" id="j-pass">Nytt ord</button><button class="j-btn light" id="j-got">Gjettet</button>`);
+    }
+
+    function wordHTML(c) {
+      const taboo = Array.isArray(c[2]) && c[2].length
+        ? `<span class="j-taboo">Ikke si: <i lang="es">${c[2].map(esc).join(" · ")}</i></span>`
+        : "";
+      return `<span class="j-word-es" lang="es">${esc(c[0])}</span><span class="j-word-no">${esc(c[1])}</span>${taboo}<span class="j-word-hidden">Ordet er skjult. Trykk for å se det.</span>`;
+    }
+
+    function bindAdivina(g, el) {
+      const tog = $("#j-no-toggle", el);
+      tog.addEventListener("click", () => {
+        const no = $("#j-no", el);
+        no.hidden = !no.hidden;
+        tog.setAttribute("aria-expanded", String(!no.hidden));
+      });
+      // Her er det gjetteren som gjør jobben, så poenget går til gjetteren
+      $$("[data-ok]", el).forEach((b) =>
+        b.addEventListener("click", () => finish(b.dataset.ok === "1" ? { winner: 1 - g.turn } : { ok: false }))
+      );
+    }
+
+    /* Felles nedtelling for Explica, Mímica og Reto */
+    function countdown(el, secs, onDone) {
+      const total = secs * 1000;
+      const deadline = performance.now() + total;
+      const clockEl = $("#j-clock", el);
+      const bar = $("#j-bar", el);
+      let lastSec = -1;
+      startClock(() => {
+        const left = deadline - performance.now();
+        const sec = Math.max(0, Math.ceil(left / 1000));
+        clockEl.textContent = mmss(left);
+        bar.style.transform = "scaleX(" + Math.max(0, left / total).toFixed(3) + ")";
+        if (sec !== lastSec) {
+          lastSec = sec;
+          if (sec <= 5) el.classList.add("urgent");
+          if (sec <= 3 && sec > 0) sound.warn();
+        }
+        if (left <= 0) {
+          stopClock();
+          onDone();
+        }
+      });
+    }
+
+    function bindWord(g, el) {
+      const word = $("#j-word", el);
+      word.addEventListener("click", () => word.classList.toggle("hidden-word"));
+
+      $("#j-pass", el).addEventListener("click", () => {
+        logWord(g, false);
+        g.card = draw(g.level, g.cat);
+        save();
+        word.classList.remove("hidden-word");
+        word.innerHTML = wordHTML(cardOf(g));
+        sound.tap();
+      });
+
+      // Gjetteren får poenget, som i Adivina
+      $("#j-got", el).addEventListener("click", () => {
+        logWord(g, true);
+        finish({ winner: 1 - g.turn });
+      });
+
+      countdown(el, WORD_SECS, () => {
+        logWord(g, false);
+        sound.timeout();
+        finish({ ok: false, note: "Tiden gikk ut.", quiet: true });
+      });
+    }
+
+    function bindReto(g, el) {
+      const c = cardOf(g);
+      const startBtn = $("#j-start-clock", el);
+      if (startBtn) startBtn.addEventListener("click", () => {
+        audio();
+        startBtn.remove();
+        countdown(el, c.s, () => {
+          sound.timeout();
+          $("#j-clock", el).textContent = "¡Tiempo!";
+          $("#j-hint", el).textContent = "Tiden er ute. Dommeren avgjør.";
+        });
+      });
+      $$("[data-ok]", el).forEach((b) =>
+        b.addEventListener("click", () => finish({ ok: b.dataset.ok === "1" }))
+      );
+    }
+
+    /* Categoría: telefonen ligger mellom spillerne. Hver har sin halvdel,
+       og klokka går bare hos den som har ordet. */
+
+    function duelHTML(g) {
+      const c = cardOf(g);
+      const half = (p) => `
+        <div class="j-half p${p}" data-p="${p}" role="button" tabindex="0" aria-label="${esc(name(p))} sin halvdel">
+          <div class="j-half-in">
+            <div class="j-half-name">${esc(name(p))}</div>
+            <div class="j-half-cat" lang="es">${esc(c[0])}</div>
+            <div class="j-half-no">${esc(c[1])}</div>
+            <div class="j-half-status"></div>
+            <div class="j-bar"><i></i></div>
+          </div>
+        </div>`;
+      return `${half(1)}
+        <div class="j-duel-mid">
+          <button class="j-close" aria-label="Sett spillet på pause">${PAUSE_SVG}</button>
+          <span id="j-count">0 ord</span>
+          <span class="j-duel-label" lang="es">${CATS.categoria.icon}Categoría</span>
+        </div>
+        ${half(0)}`;
+    }
+
+    function bindDuel(g, el) {
+      const base = DUEL_SECS[g.level] || DUEL_SECS.B1;
+      const halves = [$(".j-half.p0", el), $(".j-half.p1", el)];
+      const countEl = $("#j-count", el);
+      let active = g.turn;
+      let started = false;
+      let over = false;
+      let count = 0;
+      let total = 0;
+      let deadline = 0;
+      let lockUntil = 0;
+      let lastSec = -1;
+
+      const paint = () => {
+        halves.forEach((h, p) => {
+          const mine = p === active;
+          h.classList.toggle("active", over ? !mine : mine);
+          h.classList.toggle("lost", over && mine);
+          $(".j-half-status", h).textContent = over
+            ? (mine ? "¡Tiempo! Du nølte for lenge" : "¡Punto! Du vant duellen")
+            : !started
+              ? (mine ? "Trykk her for å starte" : name(active) + " starter")
+              : (mine ? "Si et ord, og trykk" : "Vent …");
+          if (!mine || !started) $(".j-bar i", h).style.transform = "scaleX(1)";
+        });
+        countEl.textContent = count + " ord";
+      };
+
+      // Klokka går litt fortere for hvert ord, så duellen alltid får en vinner
+      const arm = () => {
+        total = Math.max(DUEL_MIN, base - count * 0.25) * 1000;
+        deadline = performance.now() + total;
+        lastSec = -1;
+      };
+
+      const tick = () => {
+        const left = deadline - performance.now();
+        $(".j-bar i", halves[active]).style.transform = "scaleX(" + Math.max(0, left / total).toFixed(3) + ")";
+        const sec = Math.ceil(left / 1000);
+        if (sec !== lastSec) {
+          lastSec = sec;
+          if (sec <= 2 && sec > 0) sound.warn();
+        }
+        if (left <= 0) {
+          over = true;
+          stopClock();
+          sound.timeout();
+          paint();
+          const loser = active;
+          later(() => finish({
+            winner: 1 - loser,
+            note: `${name(loser)} nølte for lenge. Dere sa ${count} ord til sammen.`,
+            quiet: true,
+          }), 1400);
+        }
+      };
+
+      const press = (p, e) => {
+        if (e) e.preventDefault();
+        if (over || p !== active) return;
+        const now = performance.now();
+        if (!started) {
+          started = true;
+          audio();
+          arm();
+          paint();
+          startClock(tick);
+          return;
+        }
+        if (now < lockUntil) return; // et ord tar litt tid å si
+        count++;
+        active = 1 - active;
+        lockUntil = now + 350;
+        arm();
+        sound.tap();
+        buzz(15);
+        paint();
+      };
+
+      halves.forEach((h, p) => {
+        h.addEventListener("pointerdown", (e) => press(p, e));
+        h.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") press(p, e);
+        });
+      });
+
+      paint();
+    }
+
+    /* Avslutt kortet: del ut poeng, og se om noen har vunnet */
+
+    function finish(res) {
+      const g = game();
+      if (!g || g.phase !== "play") return;
+      stopAll();
+      const who = typeof res.winner === "number" ? res.winner : (res.ok ? g.turn : null);
+      const c = cardOf(g);
+      if (who !== null) g.scores[who]++;
+      g.last = {
+        who: who,
+        es: g.cat === "reto" ? c.t : c[0],
+        no: g.cat === "reto" ? "" : c[1],
+        note: res.note || "",
+      };
+      if (who !== null && g.scores[who] >= g.target) {
+        g.phase = "won";
+        g.winner = who;
+        J().stats.played++;
+        J().stats.wins[who]++;
+        touchStreak();
+        sound.win();
+      } else {
+        g.phase = "result";
+        if (who !== null) sound.point();
+        else if (!res.quiet) sound.miss();
+      }
+      save();
+      render();
+    }
+
+    function pips(g) {
+      return `<div class="j-pips">${[0, 1].map((p) => `
+        <div class="j-pip-row ${g.last && g.last.who === p ? "scored" : ""}">
+          <span class="j-pip-name">${esc(name(p))}</span>
+          <span class="j-pip-dots">${Array.from({ length: g.target }, (_, i) => `<i class="${i < g.scores[p] ? "on" : ""}${g.last && g.last.who === p && i === g.scores[p] - 1 ? " new" : ""}"></i>`).join("")}</span>
+        </div>`).join("")}</div>`;
+    }
+
+    function resultHTML(g) {
+      const l = g.last;
+      const scored = l.who !== null;
+      return `${topHTML(g)}
+        <div class="j-center">
+          <div class="j-bigicon">${CATS[g.cat].icon}</div>
+          <h2 class="j-cat-name" lang="es">${scored ? "¡Punto!" : "¡Casi!"}</h2>
+          <p class="j-how">${scored ? `<b>${esc(name(l.who))}</b> får kortet.` : "Ingen får kortet denne gangen."} ${esc(l.note)}</p>
+          <div class="j-recap"><span lang="es">${esc(l.es)}</span>${l.no ? `<small>${esc(l.no)}</small>` : ""}</div>
+          ${pips(g)}
+        </div>
+        <button class="j-btn light" id="j-next">Videre: ${esc(name(1 - g.turn))} kaster</button>`;
+    }
+
+    function bindResult(g, el) {
+      $("#j-next", el).addEventListener("click", () => {
+        g.turn = 1 - g.turn;
+        g.phase = "roll";
+        g.cat = null;
+        g.card = null;
+        save();
+        render();
+      });
+    }
+
+    function wonHTML(g) {
+      const w = g.winner;
+      // samme ord kan ha vært oppe flere ganger: siste utfall gjelder
+      const seen = new Map();
+      g.words.forEach((x) => seen.set(x.es, x));
+      const words = Array.from(seen.values());
+      const colors = ["#F6C560", "#BE4B23", "#5E7B4A", "#F7F2E9", "#C98AB4", "#5FA3AD"];
+      const confetti = Array.from({ length: 30 }, (_, i) =>
+        `<i style="left:${(i * 37) % 100}%;background:${colors[i % colors.length]};animation-delay:${((i * 0.13) % 1.9).toFixed(2)}s;animation-duration:${(2.6 + (i % 5) * 0.35).toFixed(2)}s"></i>`
+      ).join("");
+      return `<div class="j-confetti" aria-hidden="true">${confetti}</div>
+        <div class="j-center j-won">
+          <div class="j-won-avatar">${avatar(w)}</div>
+          <div class="j-won-tag" lang="es">¡Enhorabuena!</div>
+          <h2 class="j-cat-name" lang="es">¡Ganó ${esc(name(w))}!</h2>
+          <div class="j-final">${esc(name(0))} <b>${g.scores[0]} – ${g.scores[1]}</b> ${esc(name(1))}</div>
+          ${words.length ? `<div class="j-words">
+            <div class="help-label">Ord fra runden</div>
+            <div class="vocab">
+              ${words.map((x) => `<div class="vocab-row"><span class="vocab-es" lang="es"><span class="j-mark ${x.ok ? "ok" : "no"}">${x.ok ? "✓" : "✗"}</span>${esc(x.es)}</span><span class="vocab-no">${esc(x.no)}</span></div>`).join("")}
+            </div>
+          </div>` : ""}
+        </div>
+        <button class="j-btn gold" id="j-rematch">Omkamp: ${esc(name(1 - w))} starter</button>
+        <button class="j-btn ghost" id="j-done">Ferdig for nå</button>`;
+    }
+
+    function bindWon(g, el) {
+      $("#j-rematch", el).addEventListener("click", () => {
+        newGame(1 - g.winner);
+        render();
+      });
+      $("#j-done", el).addEventListener("click", close);
+    }
+
+    /* Forlater man appen midt i et kort, stopper klokka. Kortet tas opp igjen fra «gjør klar». */
+    document.addEventListener("visibilitychange", () => {
+      if (!isOpen) return;
+      const g = game();
+      if (document.hidden) {
+        // bare kort med klokke i gang trenger å tas opp på nytt
+        if (g && g.phase === "play" && clock) {
+          g.phase = "intro";
+          save();
+          render();
+        }
+      } else {
+        keepAwake(true);
+      }
+    });
+
+    /* ── «Nytt i appen» ──
+       Vises én gang per telefon. Den merkes som sett idet den dukker opp,
+       så den aldri kommer igjen, heller ikke om appen lukkes mens den står der. */
+
+    function markIntroSeen() {
+      J().introSeen = true;
+    }
+
+    function announce(onTry) {
+      if (J().introSeen || !hasContent()) return;
+      markIntroSeen();
+      save();
+
+      const el = document.createElement("div");
+      el.className = "nytt-backdrop";
+      el.innerHTML = `
+        <div class="nytt" role="dialog" aria-modal="true" aria-labelledby="nytt-title">
+          <div class="nytt-icons" aria-hidden="true">
+            ${PLAYABLE.map((f) => `<span class="j-cat-${f}">${CATS[f].icon}</span>`).join("")}
+          </div>
+          <div class="nytt-tag">Nytt i appen</div>
+          <h2 id="nytt-title">Julegaven som fortsetter å gi</h2>
+          <p>Trodde dere at dere var ferdige med å pakke opp? Nå har appen fått spill. Kast terningen og kjemp om kortene: gjett svaret, forklar ordet, mim eller ta en ordduell.</p>
+          <button class="btn-next" id="nytt-try">Prøv spillet →</button>
+          <button class="btn-secondary" id="nytt-later">Senere</button>
+        </div>`;
+      document.body.appendChild(el);
+
+      const done = (go) => {
+        document.removeEventListener("keydown", onKey);
+        el.classList.add("closing");
+        setTimeout(() => el.remove(), 220);
+        if (go) onTry();
+      };
+      const onKey = (e) => { if (e.key === "Escape") done(false); };
+
+      document.addEventListener("keydown", onKey);
+      el.addEventListener("click", (e) => { if (e.target === el) done(false); });
+      $("#nytt-later", el).addEventListener("click", () => done(false));
+      $("#nytt-try", el).addEventListener("click", () => done(true));
+      $("#nytt-try", el).focus({ preventScroll: true });
+    }
+
+    return { view: lobbyView, bind: bindLobby, open: open, announce: announce, markIntroSeen: markIntroSeen };
+  };
+})();
