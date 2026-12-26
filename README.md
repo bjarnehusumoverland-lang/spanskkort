@@ -29,7 +29,8 @@ turen kaster terningen, og terningen bestemmer kategori:
 - **Categoría** – ordduell. Telefonen ligger mellom spillerne med én halvdel til hver.
   Si et ord og trykk på din halvdel. Klokka går litt fortere for hvert ord, og den som
   nøler for lenge, taper.
-- **Reto** – tungekrøll og små språkutfordringer. Den andre er dommer.
+- **Reto** – tungekrøll og små språkutfordringer. Den andre er dommer. Kort med ett riktig
+  svar, som verbbøyninger, viser fasiten når dommeren har svart, før poenget deles ut.
 - **Tú eliges** – velg kategori selv.
 
 Den som kaster terningen, holder telefonen og viser kortet. Den andre kan vinne det: ved å

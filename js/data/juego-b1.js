@@ -1,7 +1,8 @@
 /* Sobremesas · spillkort · B1
    adivina, explica, mimica, categoria: [spansk, norsk]
    explica kan ha et tredje felt med forbudte ord: ["la maleta", "kofferten", ["viajar", "ropa"]]
-   reto: { t: overskrift, es: spansk tekst (valgfri), d: hva man skal gjøre, s: sekunder (valgfri) } */
+   reto: { t: overskrift, es: spansk tekst (valgfri), d: hva man skal gjøre, s: sekunder (valgfri),
+           a: fasit (valgfri, men alle «Conjuga»-kort skal ha en) } */
 self.JUEGO = self.JUEGO || {};
 self.JUEGO.B1 = {
 
@@ -204,16 +205,16 @@ reto: [
 {t:"Trabalenguas", es:"Pepe Pecas pica papas con un pico.", d:"Si tungekrøllen tre ganger, fortere for hver gang."},
 {t:"Trabalenguas", es:"Como poco coco como, poco coco compro.", d:"Si tungekrøllen to ganger på rad uten å snuble."},
 {t:"Trabalenguas", es:"El perro de San Roque no tiene rabo porque Ramón Ramírez se lo ha cortado.", d:"Si tungekrøllen én gang med tydelig rullende r."},
-{t:"Cuenta atrás", d:"Tell baklengs fra 20 til 1 på spansk.", s:25},
-{t:"Los días", d:"Si ukedagene baklengs, fra domingo til lunes.", s:15},
-{t:"Los meses", d:"Si alle tolv månedene på spansk.", s:12},
+{t:"Cuenta atrás", d:"Tell baklengs fra 20 til 1 på spansk.", s:25, a:"veinte · diecinueve · dieciocho · diecisiete · dieciséis · quince · catorce · trece · doce · once · diez · nueve · ocho · siete · seis · cinco · cuatro · tres · dos · uno"},
+{t:"Los días", d:"Si ukedagene baklengs, fra domingo til lunes.", s:15, a:"domingo · sábado · viernes · jueves · miércoles · martes · lunes"},
+{t:"Los meses", d:"Si alle tolv månedene på spansk.", s:12, a:"enero · febrero · marzo · abril · mayo · junio · julio · agosto · septiembre · octubre · noviembre · diciembre"},
 {t:"Deletrea", d:"Stav fornavnet ditt med de spanske bokstavnavnene."},
-{t:"De diez en diez", d:"Tell fra 10 til 100 på tiere: diez, veinte …", s:15},
+{t:"De diez en diez", d:"Tell fra 10 til 100 på tiere: diez, veinte …", s:15, a:"diez · veinte · treinta · cuarenta · cincuenta · sesenta · setenta · ochenta · noventa · cien"},
 {t:"Describe", d:"Beskriv rommet dere sitter i på spansk i 30 sekunder, uten lange pauser.", s:30},
 {t:"Ayer", d:"Si fem ting du gjorde i går, i fortid: «Ayer comí …»", s:40},
-{t:"Conjuga", es:"tener", d:"Bøy verbet i presens i alle seks personer: tengo, tienes …", s:15},
-{t:"Conjuga", es:"ir", d:"Bøy verbet i fortid (pretérito indefinido): fui, fuiste …", s:20},
-{t:"Conjuga", es:"querer", d:"Bøy verbet i presens i alle seks personer: quiero, quieres …", s:15},
+{t:"Conjuga", es:"tener", d:"Bøy verbet i presens i alle seks personer: tengo, tienes …", s:15, a:"tengo · tienes · tiene · tenemos · tenéis · tienen"},
+{t:"Conjuga", es:"ir", d:"Bøy verbet i fortid (pretérito indefinido): fui, fuiste …", s:20, a:"fui · fuiste · fue · fuimos · fuisteis · fueron"},
+{t:"Conjuga", es:"querer", d:"Bøy verbet i presens i alle seks personer: quiero, quieres …", s:15, a:"quiero · quieres · quiere · queremos · queréis · quieren"},
 {t:"Ahora mismo", d:"Si hva klokka er, hvilken dato det er og hvordan været er, på spansk.", s:30},
 {t:"Tu número", d:"Si telefonnummeret ditt på spansk, siffer for siffer.", s:20},
 {t:"En la cafetería", d:"Bestill frokost på kafé: noe å drikke, noe å spise, og be om regningen.", s:40},
@@ -224,9 +225,9 @@ reto: [
 {t:"Me gusta", d:"Lag tre setninger: én med «me encanta», én med «me gusta» og én med «no me gusta nada».", s:30},
 {t:"Mañana", d:"Si fire ting du skal gjøre i morgen med «voy a …».", s:30},
 {t:"Diez verbos", d:"Si ti spanske verb i infinitiv.", s:20},
-{t:"El abecedario", d:"Si det spanske alfabetet fra a til z. Husk ñ!", s:30},
+{t:"El abecedario", d:"Si det spanske alfabetet fra a til z. Husk ñ!", s:30, a:"a · be · ce · de · e · efe · ge · hache · i · jota · ka · ele · eme · ene · eñe · o · pe · cu · erre · ese · te · u · uve · uve doble · equis · ye · zeta"},
 {t:"Preséntate", d:"Presenter deg som om dere møttes for første gang: navn, alder, jobb og en hobby.", s:30},
-{t:"Contrarios", es:"grande · caro · temprano · fácil · lleno", d:"Si det motsatte av hvert ord.", s:20},
+{t:"Contrarios", es:"grande · caro · temprano · fácil · lleno", d:"Si det motsatte av hvert ord.", s:20, a:"pequeño · barato · tarde · difícil · vacío"},
 ],
 
 };

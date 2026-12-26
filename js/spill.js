@@ -646,6 +646,7 @@
              ${c.es ? `<p class="j-reto-es" lang="es">${esc(c.es)}</p>` : ""}
              <p class="j-reto-do">${esc(c.d)}</p>
              ${c.s ? `<button class="j-start-clock" id="j-start-clock">Start klokka · ${c.s} sek</button>` : ""}
+             ${c.a ? `<div class="j-fasit" id="j-fasit" hidden><div class="j-fasit-label">Fasit</div><p lang="es">${esc(c.a)}</p></div>` : ""}
            </div>`,
           `${other} er dommer.`,
           `<button class="j-btn ghost" data-ok="0">Ikke helt</button><button class="j-btn light" data-ok="1">Klarte det</button>`);
@@ -744,8 +745,30 @@
           $("#j-hint", el).textContent = "Tiden er ute. Dommeren avgjør.";
         });
       });
+      if (!c.a) {
+        $$("[data-ok]", el).forEach((b) =>
+          b.addEventListener("click", () => finish({ ok: b.dataset.ok === "1" }))
+        );
+        return;
+      }
+
+      // Kort med fasit: første trykk viser fasiten og stopper klokka. Poenget
+      // deles ikke ut før dommeren har sett fasiten og gått videre, og svaret
+      // kan endres hvis fasiten viser at det ble feil.
       $$("[data-ok]", el).forEach((b) =>
-        b.addEventListener("click", () => finish({ ok: b.dataset.ok === "1" }))
+        b.addEventListener("click", () => {
+          let ok = b.dataset.ok === "1";
+          stopClock();
+          if (startBtn) startBtn.remove();
+          $("#j-fasit", el).hidden = false;
+          const hint = $("#j-hint", el);
+          const say = () => { hint.textContent = "Dere svarte «" + (ok ? "Klarte det" : "Ikke helt") + "». Stemmer det med fasiten?"; };
+          say();
+          const actions = $(".j-actions", el);
+          actions.innerHTML = `<button class="j-btn ghost" id="j-flip">Endre</button><button class="j-btn light" id="j-confirm">Videre</button>`;
+          $("#j-flip", actions).addEventListener("click", () => { ok = !ok; say(); });
+          $("#j-confirm", actions).addEventListener("click", () => finish({ ok: ok }));
+        })
       );
     }
 

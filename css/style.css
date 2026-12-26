@@ -1513,6 +1513,33 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
 
 .j-reto-do { font-size: 17px; line-height: 1.5; color: var(--ink-soft); margin: 0; text-wrap: balance; }
 
+.j-fasit {
+  width: 100%;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+  animation: help-in 0.25s ease;
+}
+
+.j-fasit-label {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--cat);
+  margin-bottom: 4px;
+}
+
+.j-fasit p {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 18px;
+  line-height: 1.45;
+  margin: 0;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
 .j-start-clock {
   appearance: none;
   margin-top: 12px;
