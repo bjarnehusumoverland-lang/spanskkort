@@ -32,13 +32,14 @@ turen kaster terningen, og terningen bestemmer kategori:
 - **Reto** – tungekrøll og små språkutfordringer. Den andre er dommer.
 - **Tú eliges** – velg kategori selv.
 
-Den som har turen, kaster terningen og kan vinne kortet: ved å gjette riktig i Adivina,
-Explica og Mímica (den andre viser), eller ved å klare utfordringen i Reto. Duellen er en
-ekstrarunde som begge kan vinne, og den bruker ikke opp turen. Først til 3, 5 eller 10 kort
-vinner, men ingen vinner før begge har hatt like mange turer: når den ene når målet og den
-andre har en tur til gode, får den andre en siste sjanse. Står det likt etterpå, avgjør en
-duell. Hver side av terningen kan slås av og på i fanen, så terningen bare veksler mellom
-kategoriene dere vil ha med.
+Den som kaster terningen, holder telefonen og viser kortet. Den andre kan vinne det: ved å
+gjette riktig i Adivina, Explica og Mímica, eller ved å klare utfordringen i Reto. Skjermen
+sier bare hvem som kaster, og kortet sier hvem som kan vinne. Hver spiller kaster to ganger
+på rad (A B B A A B B …), så telefonen bare bytter hender annenhver gang. Duellen er en
+ekstrarunde som begge kan vinne. Først til 3, 5 eller 10 kort vinner, men ingen vinner før
+begge har hatt like mange kort å vinne: når den ene når målet og den andre har ett til gode,
+får den andre en siste sjanse. Står det likt etterpå, avgjør en duell. Hver side av terningen
+kan slås av og på i fanen, så terningen bare veksler mellom kategoriene dere vil ha med.
 Et avbrutt spill kan fortsettes senere, og ord dere ikke rakk i Explica og Mímica samles
 under «Ord å øve på».
 
@@ -46,9 +47,11 @@ Alle får en melding om at Spill er nytt, også nye brukere etter velkomstskjerm
 lukkes med en av knappene, og knappene virker ikke de første to sekundene, så den ikke
 forsvinner ulest. Når den er lukket, kommer den aldri igjen.
 
-Spillkortene ligger i `js/data/juego-b1.js` (204 kort). Foreløpig finnes de bare på B1.
-Et nytt nivå legges til som `js/data/juego-b2.js` med `self.JUEGO.B2 = { … }` i samme
-format, pluss en `<script>`-linje i `app.html` og en linje i `SHELL` i `sw.js`.
+Spillkortene ligger i `js/data/juego-{b1,b2,c1,c2}.js`, 204 kort per nivå. Nivåene skiller
+seg slik: på B1 og B2 er Mímica handlinger, og Explica har ingen forbudte ord. På C1 har
+Explica to forbudte ord per kort, og Mímica er faste uttrykk som mimes bokstavelig. På C2
+har Explica tre forbudte ord, og Mímica er ordtak og sjeldnere uttrykk. Duellen gir 8, 7,
+6 og 5 sekunder per ord fra B1 til C2.
 
 ## Kjøre lokalt
 
@@ -151,7 +154,7 @@ app.html              – appskall
 css/style.css         – design (Fraunces + Inter, varm papir-palett)
 js/app.js             – logikk for kort, varsler, ics og tilstand
 js/spill.js           – spillmodusen (Spill-fanen)
-js/data/juego-b1.js   – spillkort for B1
+js/data/juego-*.js    – spillkort, 4 × 204
 js/varsler.js         – varseltekstene
 js/push-config.js     – adresse og offentlig nøkkel for push-tjenesten
 js/data/{b1,b2,c1,c2}.js – 4 × 100 kort

@@ -64,6 +64,11 @@
     const J = () => state.juego;
     const game = () => J().game;
     const name = (p) => J().names[p] || DEFAULT_NAMES[p];
+    /* To roller per kort. g.turn er den som kan VINNE kortet. Den andre, kasteren,
+       holder telefonen: kaster terningen, viser kortet og er dommer. Skjermen
+       snakker bare om kasteren («Papá kaster»), så det er én beskjed å forholde
+       seg til. Hvem som kan vinne, står på kortet. */
+    const thrower = (g) => 1 - g.turn;
 
     /* Sidene på terningen kan slås av og på. Alt er med til noe annet er valgt. */
     const catOn = (f) => J().cats[f] !== false;
@@ -290,7 +295,7 @@
 
       const note = DATA[state.level]
         ? ""
-        : `<div class="j-note">Spillkortene finnes foreløpig bare på B1. Spillet bruker B1-kortene til de andre nivåene er klare.</div>`;
+        : `<div class="j-note">Dette nivået har ingen spillkort ennå. Spillet bruker B1-kortene.</div>`;
 
       const repaso = J().repaso.length
         ? `<div class="section-label">Ord å øve på</div>
@@ -320,7 +325,7 @@
             <span class="j-rule-text"><b lang="es">${CATS[f].name}</b>${CATS[f].rule}</span>
             <span class="switch"><input type="checkbox" data-cat="${f}" aria-label="${CATS[f].name} på terningen" ${catOn(f) ? "checked" : ""}><span class="knob"></span></span>
           </div>`).join("")}
-          <p class="desc" style="margin:12px 0 0">Den som har turen, kaster terningen og kan vinne kortet: ved å gjette riktig i Adivina, Explica og Mímica, eller ved å klare utfordringen i Reto. Duellen er en ekstrarunde som begge kan vinne. Dere får like mange turer, og står det likt til slutt, avgjør en duell.</p>
+          <p class="desc" style="margin:12px 0 0">Den som kaster terningen, viser kortet. Den andre kan vinne det: ved å gjette riktig i Adivina, Explica og Mímica, eller ved å klare utfordringen i Reto. Dere kaster to ganger på rad hver. Duellen er en ekstrarunde som begge kan vinne. Begge får like mange kort å vinne, og står det likt til slutt, avgjør en duell.</p>
         </div>
         ${repaso}
         ${stats}
@@ -427,12 +432,12 @@
     }
 
     function topHTML(g) {
-      // i duellen kan begge vinne, så ingen er markert som den som har turen
+      // i duellen ligger telefonen på bordet, så ingen er markert
       const duelNow = g.cat === "categoria" && g.phase === "intro";
       return `<header class="j-top">
         <button class="j-close" aria-label="Sett spillet på pause">${PAUSE_SVG}</button>
         <div class="j-scores">
-          ${[0, 1].map((p) => `<div class="j-player ${g.turn === p && !duelNow ? "on" : ""}">${avatar(p)}<span class="j-pname">${esc(name(p))}</span><b>${g.scores[p]}</b></div>`).join("")}
+          ${[0, 1].map((p) => `<div class="j-player ${thrower(g) === p && !duelNow ? "on" : ""}">${avatar(p)}<span class="j-pname">${esc(name(p))}</span><b>${g.scores[p]}</b></div>`).join("")}
         </div>
         <div class="j-target">til ${g.target}</div>
       </header>`;
@@ -481,11 +486,8 @@
     function rollHTML(g) {
       return `${topHTML(g)}
         <div class="j-center">
-          ${g.mode === "last" ? `<div class="j-badge">Siste sjanse</div>` : ""}
-          <div class="j-turn"><b>${esc(name(g.turn))}</b> kaster</div>
-          <div class="j-turn-sub">${g.mode === "last"
-            ? `${esc(name(1 - g.turn))} har ${g.scores[1 - g.turn]} kort, men ${esc(name(g.turn))} har én tur igjen.`
-            : `Dette kortet kan ${esc(name(g.turn))} vinne.`}</div>
+          ${g.mode === "last" ? `<div class="j-badge">Siste sjanse for ${esc(name(g.turn))}</div>` : ""}
+          <div class="j-turn"><b>${esc(name(thrower(g)))}</b> kaster</div>
           <button class="j-die-wrap" id="j-die" aria-label="Kast terningen">
             <span class="j-die"><span class="j-die-face">${DIE_SVG}</span></span>
           </button>
@@ -571,16 +573,16 @@
       // a har turen og kan vinne kortet. b er den andre.
       const a = `<b>${esc(name(g.turn))}</b>`;
       const b = `<b>${esc(name(1 - g.turn))}</b>`;
-      const hand = `Gi telefonen til ${esc(name(1 - g.turn))}. Bare ${esc(name(1 - g.turn))} skal se skjermen.`;
+      const hand = `Bare ${esc(name(1 - g.turn))} skal se skjermen`;
       const tiebreak = g.mode === "tiebreak";
       const t = {
         adivina: { how: `${b} leser spørsmålet stille og bestemmer svaret sitt. Så leses det høyt, og ${a} får tre forsøk. Gjetter ${a} riktig, får ${a} kortet.`, go: "Vis spørsmålet", foot: hand },
         explica: { how: `${b} forklarer ordet på spansk uten å si det. ${a} har ${WORD_SECS} sekunder på å gjette, og får kortet hvis det er riktig.`, go: "Vis ordet og start klokka", foot: hand },
-        mimica: { how: `${b} mimer uten en lyd. ${a} må si ordet på spansk innen ${WORD_SECS} sekunder, og får kortet hvis det er riktig.`, go: "Vis ordet og start klokka", foot: hand },
+        mimica: { how: `${b} mimer uten en lyd. ${a} må si ordet eller uttrykket på spansk innen ${WORD_SECS} sekunder, og får kortet hvis det er riktig.`, go: "Vis ordet og start klokka", foot: hand },
         categoria: {
           how: tiebreak
-            ? `Dere står likt etter like mange turer. Vinneren av denne duellen vinner hele spillet. Si et ord i kategorien og trykk på din halvdel.`
-            : `Legg telefonen på bordet mellom dere. Si et ord i kategorien og trykk på din halvdel. Den som nøler for lenge, taper. Duellen er en ekstrarunde, så ${a} kaster igjen etterpå.`,
+            ? `Dere står likt etter like mange kort. Vinneren av denne duellen vinner hele spillet. Si et ord i kategorien og trykk på din halvdel.`
+            : `Legg telefonen på bordet mellom dere. Si et ord i kategorien og trykk på din halvdel. Den som nøler for lenge, taper. Duellen er en ekstrarunde, så ${b} kaster igjen etterpå.`,
           go: "Til duellen", foot: `${esc(name(0))} sitter nederst, ${esc(name(1))} øverst`,
         },
         reto: { how: `${a} får en liten utfordring, og får kortet hvis den klares. ${b} er dommer.`, go: "Vis utfordringen", foot: "Begge kan se på skjermen" },
@@ -654,7 +656,9 @@
         `<button class="j-panel j-word" id="j-word" aria-label="Skjul eller vis ordet">${wordHTML(c)}</button>`,
         mime
           ? "Trykk på ordet for å skjule det, så kan du legge fra deg telefonen og mime."
-          : "Forklar på spansk uten å si ordet. Trykk på ordet for å skjule det.",
+          : (Array.isArray(c[2]) && c[2].length
+            ? "Forklar på spansk uten å si ordet eller de forbudte ordene. Trykk på ordet for å skjule det."
+            : "Forklar på spansk uten å si ordet. Trykk på ordet for å skjule det."),
         `<button class="j-btn ghost" id="j-pass">Nytt ord</button><button class="j-btn light" id="j-got">Gjettet</button>`);
     }
 
@@ -927,20 +931,25 @@
           <p class="j-how">${scored ? `<b>${esc(name(l.who))}</b> får kortet.` : "Ingen får kortet denne gangen."} ${esc(l.note)}</p>
           <div class="j-recap"><span lang="es">${esc(l.es)}</span>${l.no ? `<small>${esc(l.no)}</small>` : ""}</div>
           ${pips(g)}
-          ${g.next === "last" ? `<p class="j-fair">${esc(name(nextTurn(g)))} har én tur igjen, så spillet er ikke avgjort.</p>` : ""}
-          ${g.next === "tiebreak" ? `<p class="j-fair">Dere står likt etter like mange turer. En duell avgjør.</p>` : ""}
+          ${g.next === "last" ? `<p class="j-fair">${esc(name(nextTurn(g)))} har ett kort til gode, så spillet er ikke avgjort.</p>` : ""}
+          ${g.next === "tiebreak" ? `<p class="j-fair">Dere står likt etter like mange kort. En duell avgjør.</p>` : ""}
         </div>
         <button class="j-btn light" id="j-next">${
           g.next === "tiebreak" ? "Til avgjørende duell"
-          : g.next === "last" ? `Siste sjanse: ${esc(name(nextTurn(g)))} kaster`
-          : `Videre: ${esc(name(nextTurn(g)))} kaster${l.duel ? " igjen" : ""}`
+          : `Videre: ${esc(name(1 - nextTurn(g)))} kaster${nextTurn(g) === g.turn ? " igjen" : ""}`
         }</button>`;
     }
 
-    // Duellen er en ekstrarunde: den som hadde turen, beholder den
+    /* Hvem har neste tur? Duellen er en ekstrarunde, så den som hadde turen
+       beholder den. Ellers går turene to og to (A B B A A B B …): da trenger
+       telefonen bare å bytte hender annenhver tur. Den som ligger bak i antall
+       turer er alltid neste. Står det likt, tar samme spiller én tur til. */
     function nextTurn(g) {
-      return g.last && g.last.duel ? g.turn : 1 - g.turn;
+      if (g.last && g.last.duel) return g.turn;
+      const [a, b] = g.turns;
+      return a === b ? g.turn : (a < b ? 0 : 1);
     }
+
 
     function bindResult(g, el) {
       $("#j-next", el).addEventListener("click", () => {
@@ -981,7 +990,7 @@
             </div>
           </div>` : ""}
         </div>
-        <button class="j-btn gold" id="j-rematch">Omkamp: ${esc(name(1 - w))} starter</button>
+        <button class="j-btn gold" id="j-rematch">Omkamp</button>
         <button class="j-btn ghost" id="j-done">Ferdig for nå</button>`;
     }
 
