@@ -32,14 +32,19 @@ turen kaster terningen, og terningen bestemmer kategori:
 - **Reto** – tungekrøll og små språkutfordringer. Den andre er dommer.
 - **Tú eliges** – velg kategori selv.
 
-I Adivina, Explica og Mímica går poenget til den som gjetter riktig. I Reto går det til den
-som tar utfordringen. Først til 3, 5 eller 10 kort vinner. Hver side av terningen kan slås av og på i fanen, så terningen bare veksler mellom
+Den som har turen, kaster terningen og kan vinne kortet: ved å gjette riktig i Adivina,
+Explica og Mímica (den andre viser), eller ved å klare utfordringen i Reto. Duellen er en
+ekstrarunde som begge kan vinne, og den bruker ikke opp turen. Først til 3, 5 eller 10 kort
+vinner, men ingen vinner før begge har hatt like mange turer: når den ene når målet og den
+andre har en tur til gode, får den andre en siste sjanse. Står det likt etterpå, avgjør en
+duell. Hver side av terningen kan slås av og på i fanen, så terningen bare veksler mellom
 kategoriene dere vil ha med.
 Et avbrutt spill kan fortsettes senere, og ord dere ikke rakk i Explica og Mímica samles
 under «Ord å øve på».
 
-De som hadde appen fra før, får én gang en melding om at Spill er nytt. Den merkes som
-sett idet den vises og kommer aldri igjen. Nye brukere får den ikke.
+Alle får en melding om at Spill er nytt, også nye brukere etter velkomstskjermen. Den må
+lukkes med en av knappene, og knappene virker ikke de første to sekundene, så den ikke
+forsvinner ulest. Når den er lukket, kommer den aldri igjen.
 
 Spillkortene ligger i `js/data/juego-b1.js` (204 kort). Foreløpig finnes de bare på B1.
 Et nytt nivå legges til som `js/data/juego-b2.js` med `self.JUEGO.B2 = { … }` i samme

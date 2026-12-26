@@ -1210,6 +1210,21 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
 }
 
 .j-turn { font-size: 17px; }
+.j-turn-sub { font-size: 13.5px; line-height: 1.45; opacity: 0.7; max-width: 300px; }
+
+.j-badge {
+  font-size: 11.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: #192433;
+  background: #F6C560;
+  padding: 5px 13px;
+  border-radius: 100px;
+  margin-bottom: 8px;
+}
+
+.j-fair { font-size: 14.5px; line-height: 1.5; font-weight: 600; margin: 16px 0 0; max-width: 320px; }
 .j-turn b { color: #F6C560; }
 
 /* Terningen */
@@ -1763,6 +1778,13 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
 .nytt p { font-size: 15.5px; line-height: 1.55; color: var(--ink-soft); margin: 0 0 18px; }
 
 .nytt .btn-next { display: block; width: 100%; }
+
+/* Knappene er bleke til de virker (se READ_MS i spill.js) */
+.nytt .btn-next, .nytt .btn-secondary { animation: nytt-ready 0.35s ease 1.8s backwards; }
+
+@keyframes nytt-ready {
+  from { opacity: 0.35; }
+}
 
 @keyframes nytt-fade {
   from { opacity: 0; }

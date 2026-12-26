@@ -1174,12 +1174,11 @@
     $("#onboard-go").addEventListener("click", () => {
       state.level = chosen;
       state.onboarded = true;
-      // for en helt ny bruker er ingenting «nytt»
-      if (spill) spill.markIntroSeen();
       drawCard(chosen, true);
       save();
       root.innerHTML = "";
       renderTab();
+      announceSpill(); // nye brukere får også vite om spillet
     });
   }
 
@@ -1192,6 +1191,11 @@
         rerender: () => { if (tab === "spill") renderTab(); },
       })
     : null;
+
+  /* Meldingen om at Spill er nytt. Vises til den er lest, og aldri etter det. */
+  function announceSpill() {
+    if (spill) setTimeout(() => spill.announce(() => { tab = "spill"; renderTab(); }), 700);
+  }
 
   /* ── Oppstart ── */
 
@@ -1221,7 +1225,7 @@
   resyncPush();
   if (matchMedia("(display-mode: standalone)").matches || state.notif.on) requestPersistentStorage();
   if (!state.onboarded) showOnboarding();
-  else if (spill) setTimeout(() => spill.announce(() => { tab = "spill"; renderTab(); }), 700);
+  else announceSpill();
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {

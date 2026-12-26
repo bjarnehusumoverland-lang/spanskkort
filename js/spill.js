@@ -87,14 +87,25 @@
       return !!DATA.B1;
     }
 
-    /* Bunken per kategori stokkes, og ingen kort kommer igjen før alle er brukt */
+    /* Hver kategori har sin egen bunke som stokkes tilfeldig. Ingen kort kommer
+       igjen før hele bunken er brukt, og bunken huskes mellom spill og mellom
+       hver gang appen åpnes. Når bunken stokkes på nytt, legges de sist brukte
+       kortene bakerst, så et kort aldri kommer igjen rett etter at det ble brukt. */
     function draw(level, cat) {
-      const list = DATA[level][cat];
-      const all = (J().queues[level] = J().queues[level] || {});
-      let q = Array.isArray(all[cat]) ? all[cat].filter((i) => i < list.length) : [];
-      if (!q.length) q = shuffle([...Array(list.length).keys()]);
+      const n = DATA[level][cat].length;
+      const queues = (J().queues[level] = J().queues[level] || {});
+      J().recent = J().recent || {};
+      const recents = (J().recent[level] = J().recent[level] || {});
+      const recent = Array.isArray(recents[cat]) ? recents[cat] : [];
+
+      let q = Array.isArray(queues[cat]) ? queues[cat].filter((i) => i < n) : [];
+      if (!q.length) {
+        const fresh = shuffle([...Array(n).keys()]);
+        q = fresh.filter((i) => !recent.includes(i)).concat(fresh.filter((i) => recent.includes(i)));
+      }
       const idx = q.shift();
-      all[cat] = q;
+      queues[cat] = q;
+      recents[cat] = recent.filter((i) => i !== idx).concat(idx).slice(-Math.floor(n / 2));
       return idx;
     }
 
@@ -112,6 +123,9 @@
         cat: null,
         card: null,
         lastFace: null,
+        turns: [0, 0],   // fullførte turer per spiller (duellen teller ikke)
+        duels: 0,
+        mode: null,      // "last" = siste sjanse, "tiebreak" = avgjørende duell
         words: [],
         last: null,
         winner: null,
@@ -306,7 +320,7 @@
             <span class="j-rule-text"><b lang="es">${CATS[f].name}</b>${CATS[f].rule}</span>
             <span class="switch"><input type="checkbox" data-cat="${f}" aria-label="${CATS[f].name} på terningen" ${catOn(f) ? "checked" : ""}><span class="knob"></span></span>
           </div>`).join("")}
-          <p class="desc" style="margin:12px 0 0">I Adivina, Explica og Mímica går poenget til den som gjetter riktig. I Reto går det til den som tar utfordringen. I duellen vinner den som holder ut lengst.</p>
+          <p class="desc" style="margin:12px 0 0">Den som har turen, kaster terningen og kan vinne kortet: ved å gjette riktig i Adivina, Explica og Mímica, eller ved å klare utfordringen i Reto. Duellen er en ekstrarunde som begge kan vinne. Dere får like mange turer, og står det likt til slutt, avgjør en duell.</p>
         </div>
         ${repaso}
         ${stats}
@@ -393,6 +407,7 @@
       if (!g) return;
       // Et kort som ble avbrutt midt i klokka, starter på nytt fra «gjør klar»
       if (g.phase === "play") g.phase = "intro";
+      if (!Array.isArray(g.turns)) g.turns = [0, 0]; // spill startet før turene ble talt
       isOpen = true;
       audio();
       keepAwake(true);
@@ -412,10 +427,12 @@
     }
 
     function topHTML(g) {
+      // i duellen kan begge vinne, så ingen er markert som den som har turen
+      const duelNow = g.cat === "categoria" && g.phase === "intro";
       return `<header class="j-top">
         <button class="j-close" aria-label="Sett spillet på pause">${PAUSE_SVG}</button>
         <div class="j-scores">
-          ${[0, 1].map((p) => `<div class="j-player ${g.turn === p ? "on" : ""}">${avatar(p)}<span class="j-pname">${esc(name(p))}</span><b>${g.scores[p]}</b></div>`).join("")}
+          ${[0, 1].map((p) => `<div class="j-player ${g.turn === p && !duelNow ? "on" : ""}">${avatar(p)}<span class="j-pname">${esc(name(p))}</span><b>${g.scores[p]}</b></div>`).join("")}
         </div>
         <div class="j-target">til ${g.target}</div>
       </header>`;
@@ -464,7 +481,11 @@
     function rollHTML(g) {
       return `${topHTML(g)}
         <div class="j-center">
+          ${g.mode === "last" ? `<div class="j-badge">Siste sjanse</div>` : ""}
           <div class="j-turn"><b>${esc(name(g.turn))}</b> kaster</div>
+          <div class="j-turn-sub">${g.mode === "last"
+            ? `${esc(name(1 - g.turn))} har ${g.scores[1 - g.turn]} kort, men ${esc(name(g.turn))} har én tur igjen.`
+            : `Dette kortet kan ${esc(name(g.turn))} vinne.`}</div>
           <button class="j-die-wrap" id="j-die" aria-label="Kast terningen">
             <span class="j-die"><span class="j-die-face">${DIE_SVG}</span></span>
           </button>
@@ -547,21 +568,28 @@
     /* Gjør klar: hvem holder telefonen, og hva skal skje */
 
     function introHTML(g) {
+      // a har turen og kan vinne kortet. b er den andre.
       const a = `<b>${esc(name(g.turn))}</b>`;
       const b = `<b>${esc(name(1 - g.turn))}</b>`;
-      const only = `Bare ${esc(name(g.turn))} ser på skjermen`;
+      const hand = `Gi telefonen til ${esc(name(1 - g.turn))}. Bare ${esc(name(1 - g.turn))} skal se skjermen.`;
+      const tiebreak = g.mode === "tiebreak";
       const t = {
-        adivina: { how: `${a} leser spørsmålet stille og bestemmer svaret sitt. Så leses det høyt, og ${b} får tre forsøk. Gjetter ${b} riktig, får ${b} kortet.`, go: "Vis spørsmålet", foot: only },
-        explica: { how: `${a} forklarer ordet på spansk uten å si det. ${b} har ${WORD_SECS} sekunder på å gjette, og får kortet hvis det er riktig.`, go: "Vis ordet og start klokka", foot: only },
-        mimica: { how: `${a} mimer uten en lyd. ${b} må si ordet på spansk innen ${WORD_SECS} sekunder, og får kortet hvis det er riktig.`, go: "Vis ordet og start klokka", foot: only },
-        categoria: { how: `Legg telefonen på bordet mellom dere. Si et ord i kategorien og trykk på din halvdel. Den som nøler for lenge, taper.`, go: "Til duellen", foot: `${esc(name(0))} sitter nederst, ${esc(name(1))} øverst` },
-        reto: { how: `${a} får en liten utfordring. ${b} er dommer.`, go: "Vis utfordringen", foot: "Begge kan se på skjermen" },
+        adivina: { how: `${b} leser spørsmålet stille og bestemmer svaret sitt. Så leses det høyt, og ${a} får tre forsøk. Gjetter ${a} riktig, får ${a} kortet.`, go: "Vis spørsmålet", foot: hand },
+        explica: { how: `${b} forklarer ordet på spansk uten å si det. ${a} har ${WORD_SECS} sekunder på å gjette, og får kortet hvis det er riktig.`, go: "Vis ordet og start klokka", foot: hand },
+        mimica: { how: `${b} mimer uten en lyd. ${a} må si ordet på spansk innen ${WORD_SECS} sekunder, og får kortet hvis det er riktig.`, go: "Vis ordet og start klokka", foot: hand },
+        categoria: {
+          how: tiebreak
+            ? `Dere står likt etter like mange turer. Vinneren av denne duellen vinner hele spillet. Si et ord i kategorien og trykk på din halvdel.`
+            : `Legg telefonen på bordet mellom dere. Si et ord i kategorien og trykk på din halvdel. Den som nøler for lenge, taper. Duellen er en ekstrarunde, så ${a} kaster igjen etterpå.`,
+          go: "Til duellen", foot: `${esc(name(0))} sitter nederst, ${esc(name(1))} øverst`,
+        },
+        reto: { how: `${a} får en liten utfordring, og får kortet hvis den klares. ${b} er dommer.`, go: "Vis utfordringen", foot: "Begge kan se på skjermen" },
       }[g.cat];
       return `${topHTML(g)}
         <div class="j-center">
           <div class="j-bigicon">${CATS[g.cat].icon}</div>
           <h2 class="j-cat-name" lang="es">${CATS[g.cat].name}</h2>
-          <div class="j-cat-no">${CATS[g.cat].no}</div>
+          <div class="j-cat-no">${tiebreak ? "Avgjørende duell" : CATS[g.cat].no}</div>
           <p class="j-how">${t.how}</p>
         </div>
         <button class="j-btn light" id="j-go">${t.go}</button>
@@ -605,7 +633,7 @@
              <button class="j-no-toggle" id="j-no-toggle" aria-expanded="false">På norsk</button>
              <p class="j-no" id="j-no" hidden>${esc(c[1])}</p>
            </div>`,
-          `1. Bestem svaret ditt i stillhet. 2. Les spørsmålet høyt. 3. ${other} får tre forsøk, på spansk.`,
+          `1. Bestem svaret ditt i stillhet. 2. Les spørsmålet høyt. 3. ${esc(name(g.turn))} får tre forsøk, på spansk.`,
           `<button class="j-btn ghost" data-ok="0">Bommet</button><button class="j-btn light" data-ok="1">Gjettet riktig</button>`);
       }
 
@@ -644,9 +672,9 @@
         no.hidden = !no.hidden;
         tog.setAttribute("aria-expanded", String(!no.hidden));
       });
-      // Her er det gjetteren som gjør jobben, så poenget går til gjetteren
+      // Den som har turen gjetter, og får kortet hvis svaret er riktig
       $$("[data-ok]", el).forEach((b) =>
-        b.addEventListener("click", () => finish(b.dataset.ok === "1" ? { winner: 1 - g.turn } : { ok: false }))
+        b.addEventListener("click", () => finish({ ok: b.dataset.ok === "1" }))
       );
     }
 
@@ -687,10 +715,10 @@
         sound.tap();
       });
 
-      // Gjetteren får poenget, som i Adivina
+      // Den som har turen gjetter, som i Adivina
       $("#j-got", el).addEventListener("click", () => {
         logWord(g, true);
-        finish({ winner: 1 - g.turn });
+        finish({ ok: true });
       });
 
       countdown(el, WORD_SECS, () => {
@@ -745,7 +773,7 @@
       const base = DUEL_SECS[g.level] || DUEL_SECS.B1;
       const halves = [$(".j-half.p0", el), $(".j-half.p1", el)];
       const countEl = $("#j-count", el);
-      let active = g.turn;
+      let active = (g.turn + (g.duels || 0)) % 2; // annenhver duell starter den andre
       let started = false;
       let over = false;
       let count = 0;
@@ -830,26 +858,46 @@
       paint();
     }
 
-    /* Avslutt kortet: del ut poeng, og se om noen har vunnet */
+    /* Rettferdig slutt: ingen vinner før begge har hatt like mange turer.
+       Når den ene når målet og den andre har en tur til gode og kan ta igjen,
+       får den andre en siste sjanse. Står det likt etterpå, avgjør en duell. */
+    function standing(g) {
+      const [a, b] = g.scores;
+      if (Math.max(a, b) < g.target) return { state: "open" };
+      const behind = g.turns[0] === g.turns[1] ? -1 : (g.turns[0] < g.turns[1] ? 0 : 1);
+      if (a === b) return behind < 0 ? { state: "tiebreak" } : { state: "last" };
+      const lead = a > b ? 0 : 1;
+      if (behind === 1 - lead && g.scores[1 - lead] + 1 >= g.scores[lead]) return { state: "last" };
+      return { state: "won", who: lead };
+    }
 
+    /* Avslutt kortet: del ut poeng, tell turen og se om noen har vunnet.
+       Turen er sjansen til å vinne kortet. Duellen kan begge vinne, og den
+       bruker ikke opp turen. */
     function finish(res) {
       const g = game();
       if (!g || g.phase !== "play") return;
       stopAll();
-      const who = typeof res.winner === "number" ? res.winner : (res.ok ? g.turn : null);
+      const duel = g.cat === "categoria";
+      const who = duel ? res.winner : (res.ok ? g.turn : null);
       const c = cardOf(g);
       if (who !== null) g.scores[who]++;
+      if (duel) g.duels = (g.duels || 0) + 1;
+      else g.turns[g.turn]++;
       g.last = {
         who: who,
+        duel: duel,
         es: g.cat === "reto" ? c.t : c[0],
         no: g.cat === "reto" ? "" : c[1],
         note: res.note || "",
       };
-      if (who !== null && g.scores[who] >= g.target) {
+      const st = standing(g);
+      g.next = st.state;
+      if (st.state === "won") {
         g.phase = "won";
-        g.winner = who;
+        g.winner = st.who;
         J().stats.played++;
-        J().stats.wins[who]++;
+        J().stats.wins[st.who]++;
         touchStreak();
         sound.win();
       } else {
@@ -879,16 +927,32 @@
           <p class="j-how">${scored ? `<b>${esc(name(l.who))}</b> får kortet.` : "Ingen får kortet denne gangen."} ${esc(l.note)}</p>
           <div class="j-recap"><span lang="es">${esc(l.es)}</span>${l.no ? `<small>${esc(l.no)}</small>` : ""}</div>
           ${pips(g)}
+          ${g.next === "last" ? `<p class="j-fair">${esc(name(nextTurn(g)))} har én tur igjen, så spillet er ikke avgjort.</p>` : ""}
+          ${g.next === "tiebreak" ? `<p class="j-fair">Dere står likt etter like mange turer. En duell avgjør.</p>` : ""}
         </div>
-        <button class="j-btn light" id="j-next">Videre: ${esc(name(1 - g.turn))} kaster</button>`;
+        <button class="j-btn light" id="j-next">${
+          g.next === "tiebreak" ? "Til avgjørende duell"
+          : g.next === "last" ? `Siste sjanse: ${esc(name(nextTurn(g)))} kaster`
+          : `Videre: ${esc(name(nextTurn(g)))} kaster${l.duel ? " igjen" : ""}`
+        }</button>`;
+    }
+
+    // Duellen er en ekstrarunde: den som hadde turen, beholder den
+    function nextTurn(g) {
+      return g.last && g.last.duel ? g.turn : 1 - g.turn;
     }
 
     function bindResult(g, el) {
       $("#j-next", el).addEventListener("click", () => {
-        g.turn = 1 - g.turn;
-        g.phase = "roll";
-        g.cat = null;
-        g.card = null;
+        g.turn = nextTurn(g);
+        g.mode = g.next === "last" || g.next === "tiebreak" ? g.next : null;
+        if (g.mode === "tiebreak") {
+          pick(g, "categoria"); // rett til duellen, uten terningkast
+        } else {
+          g.phase = "roll";
+          g.cat = null;
+          g.card = null;
+        }
         save();
         render();
       });
@@ -946,17 +1010,15 @@
     });
 
     /* ── «Nytt i appen» ──
-       Vises én gang per telefon. Den merkes som sett idet den dukker opp,
-       så den aldri kommer igjen, heller ikke om appen lukkes mens den står der. */
+       Vises til den er lest: den merkes som sett først når man trykker på en
+       av knappene, og kommer aldri igjen etter det. Den kan ikke lukkes ved å
+       trykke utenfor, og knappene virker ikke det første øyeblikket, så et
+       trykk som var på vei mot noe annet ikke lukker den ulest. */
 
-    function markIntroSeen() {
-      J().introSeen = true;
-    }
+    const READ_MS = 2000;
 
     function announce(onTry) {
-      if (J().introSeen || !hasContent()) return;
-      markIntroSeen();
-      save();
+      if (J().introSeen || !hasContent() || $(".nytt-backdrop")) return;
 
       const el = document.createElement("div");
       el.className = "nytt-backdrop";
@@ -973,21 +1035,20 @@
         </div>`;
       document.body.appendChild(el);
 
+      const shownAt = performance.now();
       const done = (go) => {
-        document.removeEventListener("keydown", onKey);
+        if (performance.now() - shownAt < READ_MS) return;
+        J().introSeen = true;
+        save();
         el.classList.add("closing");
         setTimeout(() => el.remove(), 220);
         if (go) onTry();
       };
-      const onKey = (e) => { if (e.key === "Escape") done(false); };
 
-      document.addEventListener("keydown", onKey);
-      el.addEventListener("click", (e) => { if (e.target === el) done(false); });
       $("#nytt-later", el).addEventListener("click", () => done(false));
       $("#nytt-try", el).addEventListener("click", () => done(true));
-      $("#nytt-try", el).focus({ preventScroll: true });
     }
 
-    return { view: lobbyView, bind: bindLobby, open: open, announce: announce, markIntroSeen: markIntroSeen };
+    return { view: lobbyView, bind: bindLobby, open: open, announce: announce };
   };
 })();
