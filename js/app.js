@@ -31,6 +31,7 @@
     // pushSig: hvilke valg tjenesten sist fikk, pushAt: når
     notif: { on: false, time: "09:00", days: [0, 1, 2, 3, 4], push: false, pushSig: "", pushAt: 0 },
     notifiedDate: "",
+    reshuffled: {},    // per nivå: bunken er brukt opp og stokket på nytt, si fra ved neste trekk
   };
 
   /* Juletemaet er på året rundt – appen var tross alt en julegave */
@@ -52,25 +53,57 @@
   let tab = "deck";
   let notifTimeout = null;
   let timerInterval = null;
+  // Taletimeren: når den er ute, og hvilket kort den gjelder. Den overlever
+  // at visningen tegnes på nytt (fanebytte, nivåbytte).
+  let timerEnd = 0;
+  let timerCard = "";
+  let screenLock = null;
+  let screenWanted = false;
+  // Rett etter et kortbytte godtas bare knappen man nettopp brukte
+  let swapGuardUntil = 0;
+  let swapGuardClass = "";
   // Når appen selv har utløst en knapp på slippet, skal nettleserens
   // eget klikk rett etterpå ikke utløse den én gang til
   let swallowNativeUntil = 0;
+  // Hvilken dag Dagens-fanen sist ble tegnet for
+  let dailyShown = "";
+
+  // JSON-kopi i stedet for structuredClone, som mangler på eldre iPhoner
+  function clone(x) {
+    return JSON.parse(JSON.stringify(x));
+  }
 
   function load() {
     try {
       const raw = localStorage.getItem("sobremesa");
-      if (!raw) return structuredClone(DEFAULTS);
-      const s = JSON.parse(raw);
-      return Object.assign(structuredClone(DEFAULTS), s, {
-        notif: Object.assign(structuredClone(DEFAULTS.notif), s.notif || {}),
-      });
+      if (!raw) return clone(DEFAULTS);
+      const out = Object.assign(clone(DEFAULTS), JSON.parse(raw));
+      // Et felt av feil type (ødelagt lager) skal ikke kunne velte appen:
+      // det settes tilbake til utgangspunktet. Felt med faste nøkler (streak,
+      // notif) fylles ut med det som mangler.
+      for (const k of Object.keys(DEFAULTS)) {
+        const d = DEFAULTS[k];
+        const v = out[k];
+        if (!d || typeof d !== "object") continue;
+        if (!v || typeof v !== "object" || Array.isArray(v) !== Array.isArray(d)) out[k] = clone(d);
+        else if (!Array.isArray(d)) out[k] = Object.assign(clone(d), v);
+      }
+      if (!Array.isArray(out.notif.days)) out.notif.days = clone(DEFAULTS.notif.days);
+      if (!/^\d{2}:\d{2}$/.test(out.notif.time)) out.notif.time = DEFAULTS.notif.time;
+      if (!LEVELS.includes(out.level)) out.level = DEFAULTS.level;
+      if (typeof out.notifiedDate !== "string") out.notifiedDate = "";
+      return out;
     } catch (e) {
-      return structuredClone(DEFAULTS);
+      return clone(DEFAULTS);
     }
   }
 
   function save() {
-    localStorage.setItem("sobremesa", JSON.stringify(state));
+    // Lageret kan være fullt eller sperret (f.eks. når informasjonskapsler er
+    // blokkert). Da skal appen virke videre, bare uten å huske.
+    try {
+      localStorage.setItem("sobremesa", JSON.stringify(state));
+    } catch (e) { /* ignorer */ }
     mirrorToSW();
   }
 
@@ -79,6 +112,15 @@
     if (!("caches" in self)) return;
     try {
       const cache = await caches.open("sobremesa-state");
+      // Service workeren skriver hit når den har varslet. Den datoen skal ikke
+      // skrives over med en eldre herfra, for da varsler den én gang til samme dag.
+      const old = await cache.match("/__state");
+      if (old) {
+        const st = await old.json().catch(() => null);
+        if (st && typeof st.notifiedDate === "string" && st.notifiedDate > state.notifiedDate) {
+          state.notifiedDate = st.notifiedDate;
+        }
+      }
       await cache.put(
         "/__state",
         new Response(JSON.stringify({ notif: state.notif, level: state.level, notifiedDate: state.notifiedDate, tz: timeZone() }), {
@@ -131,7 +173,11 @@
   /* ── Kortkø ── */
 
   function ensureQueue(level) {
-    if (!Array.isArray(state.queues[level]) || state.queues[level].length === 0) {
+    const q = state.queues[level];
+    if (!Array.isArray(q) || q.length === 0) {
+      // En tom bunke betyr at alle kortene er brukt. Det huskes til neste
+      // trekk, så beskjeden kommer også når appen har vært lukket imens.
+      if (Array.isArray(q)) state.reshuffled[level] = true;
       state.queues[level] = shuffle([...Array(DECKS[level].length).keys()]);
     }
   }
@@ -142,9 +188,9 @@
   }
 
   function drawCard(level, silent) {
-    const before = state.queues[level];
-    const reshuffled = Array.isArray(before) && before.length === 0;
     ensureQueue(level);
+    const reshuffled = !silent && !!state.reshuffled[level];
+    if (reshuffled) delete state.reshuffled[level];
     const q = state.queues[level];
     // aldri samme kort to ganger på rad rett etter en omstokking
     if (q.length > 1 && q[0] === state.current[level]) q.push(q.shift());
@@ -176,12 +222,26 @@
     if (!h.length) return false;
     if (!Array.isArray(state.queues[level])) state.queues[level] = [];
     if (typeof state.current[level] === "number") {
-      state.queues[level].unshift(state.current[level]);
+      // Rett etter en omstokking ligger kortet alt i bunken. Da skal det
+      // flyttes fram, ikke legges inn én gang til.
+      const cur = state.current[level];
+      state.queues[level] = state.queues[level].filter((i) => i !== cur);
+      state.queues[level].unshift(cur);
     }
     state.current[level] = h.pop();
     if (state.seenCount[level] > 1) state.seenCount[level]--;
     save();
     return true;
+  }
+
+  /* Rydd i lagret tilstand ved oppstart: ingen kort skal ligge to ganger i
+     bunken, og ingenting skal peke utenfor kortstokken */
+  function cleanLevel(level) {
+    const n = DECKS[level].length;
+    const ok = (i) => Number.isInteger(i) && i >= 0 && i < n;
+    if (Array.isArray(state.queues[level])) state.queues[level] = [...new Set(state.queues[level])].filter(ok);
+    if (Array.isArray(state.history[level])) state.history[level] = state.history[level].filter(ok);
+    if (state.current[level] !== undefined && !ok(state.current[level])) delete state.current[level];
   }
 
   /* Engangsmigrering: kort som ble sett før historikken fantes, legges
@@ -212,7 +272,12 @@
 
   function renderStreak() {
     const el = $("#streak");
-    if (state.streak.count >= 2) {
+    // En rekke som er brutt skal ikke bli stående: den gjelder bare når
+    // siste dag var i dag eller i går
+    const yd = new Date();
+    yd.setDate(yd.getDate() - 1);
+    const alive = state.streak.last === todayStr() || state.streak.last === todayStr(yd);
+    if (alive && state.streak.count >= 2) {
       el.hidden = false;
       el.textContent = "✶ " + state.streak.count + " dager på rad";
     } else {
@@ -220,8 +285,71 @@
     }
   }
 
+  /* Dagens kort er det samme for alle hele dagen. Kortene går i runder: hver
+     runde er en fast, stokket rekkefølge av hele kortstokken. Da kommer alle
+     kort én gang per runde, og det går minst en uke før et kort kommer igjen.
+     (Et tilfeldig tall per dag ga gjentakelser og kort som aldri kom.) */
+  function seededOrder(n, seed) {
+    let a = seed >>> 0;
+    const rnd = () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const arr = [...Array(n).keys()];
+    for (let i = n - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function dailyRound(level, round) {
+    const n = DECKS[level].length;
+    const order = seededOrder(n, hashStr(level + "·" + round));
+    // Kortene fra den siste uka i forrige runde skal ikke komme igjen i den
+    // første uka i denne. De flyttes bakover innenfor de to første ukene.
+    // Slutten av runden står dermed urørt, så neste runde kan regne likt.
+    const K = Math.min(7, Math.floor(n / 3));
+    const recent = new Set(seededOrder(n, hashStr(level + "·" + (round - 1))).slice(n - K));
+    const head = order.slice(0, 2 * K);
+    return head.filter((c) => !recent.has(c)).concat(head.filter((c) => recent.has(c)), order.slice(2 * K));
+  }
+
   function dailyIndex(level, dateStr) {
-    return hashStr(dateStr + "·" + level) % DECKS[level].length;
+    const n = DECKS[level].length;
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const day = Math.round(Date.UTC(y, m - 1, d) / 86400000); // dager siden 1970, uavhengig av tidssone
+    return dailyRound(level, Math.floor(day / n))[day % n];
+  }
+
+  /* Stopp taletimeren (nytt kort, nytt nivå, eller den er ferdig) */
+  function cancelTimer() {
+    clearInterval(timerInterval);
+    timerEnd = 0;
+    holdScreen(false);
+  }
+
+  /* Hold skjermen våken mens taletimeren går, der nettleseren støtter det */
+  async function holdScreen(on) {
+    screenWanted = on;
+    try {
+      if (on && !screenLock && navigator.wakeLock) {
+        const l = await navigator.wakeLock.request("screen");
+        if (!screenWanted || screenLock) {
+          l.release().catch(() => {});
+          return;
+        }
+        screenLock = l;
+        l.addEventListener("release", () => { if (screenLock === l) screenLock = null; });
+      } else if (!on && screenLock) {
+        const l = screenLock;
+        screenLock = null;
+        await l.release();
+      }
+    } catch (e) { /* støttes ikke overalt, og det er greit */ }
   }
 
   /* ── Kort-HTML ── */
@@ -313,32 +441,42 @@
     });
 
     const timerBtn = $(".timer-chip", card);
-    timerBtn.addEventListener("click", () => {
-      if (timerBtn.classList.contains("running")) {
-        clearInterval(timerInterval);
-        timerBtn.classList.remove("running");
-        timerBtn.textContent = "⏳ 2 min hver";
-        return;
-      }
-      let secs = 120;
+    // Klokka regnes fra klokkeslettet den er ute (timerEnd), ikke fra antall
+    // tikk: tikkene stopper når skjermen sovner. Den tilhører kortet, så
+    // knappen kan byttes ut (fanebytte, nivåbytte) uten at klokka forsvinner.
+    const runTimer = () => {
       timerBtn.classList.add("running");
       timerBtn.classList.remove("done");
       const tick = () => {
+        const secs = Math.max(0, Math.ceil((timerEnd - Date.now()) / 1000));
         const m = Math.floor(secs / 60);
         const s = String(secs % 60).padStart(2, "0");
         timerBtn.textContent = "⏳ " + m + ":" + s;
         if (secs <= 0) {
-          clearInterval(timerInterval);
+          cancelTimer();
           timerBtn.classList.remove("running");
           timerBtn.classList.add("done");
           timerBtn.textContent = "¡Cambio! Bytt";
+          try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) { /* ignorer */ }
         }
-        secs--;
       };
-      tick();
       clearInterval(timerInterval);
       timerInterval = setInterval(tick, 1000);
+      tick();
+    };
+    timerBtn.addEventListener("click", () => {
+      if (timerBtn.classList.contains("running")) {
+        cancelTimer();
+        timerBtn.classList.remove("running");
+        timerBtn.textContent = "⏳ 2 min hver";
+        return;
+      }
+      timerEnd = Date.now() + 120000;
+      timerCard = card.dataset.id;
+      holdScreen(true); // skjermen skal ikke slukke før tiden er ute
+      runTimer();
     });
+    if (timerEnd > Date.now() && timerCard === card.dataset.id) runTimer();
 
     const nextBtn = $(".btn-next", card);
     if (nextBtn) nextBtn.addEventListener("click", () => nextCard(card));
@@ -355,7 +493,11 @@
       // eller nettleserens eget klikk når appen alt har utløst knappen
       card.addEventListener("click", (e) => {
         const duplicate = e.isTrusted && performance.now() < swallowNativeUntil;
-        if (!suppressClick && !duplicate) return;
+        // Rett etter et kortbytte har knappene flyttet seg. Et raskt ekstra
+        // trykk kan da treffe hjertet eller klokka i stedet for «Nytt kort».
+        const b = e.target.closest ? e.target.closest("button") : null;
+        const stray = performance.now() < swapGuardUntil && !!b && !b.classList.contains(swapGuardClass);
+        if (!suppressClick && !duplicate && !stray) return;
         suppressClick = false;
         e.stopPropagation();
         e.preventDefault();
@@ -372,6 +514,11 @@
 
       const onMove = (e) => {
         if (x0 === null || e.pointerId !== pid) return;
+        // Musa kan ha sluppet knappen utenfor vinduet uten at kortet fikk vite det
+        if (e.pointerType === "mouse" && e.buttons === 0) {
+          onCancel(e);
+          return;
+        }
         const dx = e.clientX - x0;
         const dy = e.clientY - y0;
         if (!dragging) {
@@ -488,7 +635,9 @@
      kortet under rendres umiddelbart. Ingen dødtid, ingen tom stabel. */
   function swapCard(cardEl, dir, mutate) {
     if (!cardEl.isConnected) return;
-    clearInterval(timerInterval);
+    cancelTimer(); // nytt kort: taletimeren gjaldt det gamle
+    swapGuardUntil = performance.now() + 300;
+    swapGuardClass = dir < 0 ? "btn-next" : "back-btn";
 
     // Mål på den utransformerte plassen (stabelen), ikke på det roterte
     // kortets omskrevne boks – ellers hopper spøkelset i størrelse.
@@ -583,6 +732,8 @@
     const dateEs = DIAS[d.getDay()] + " " + d.getDate() + " de " + MESES[d.getMonth()];
     const idx = dailyIndex(state.level, todayStr());
     state.notifiedDate = todayStr(); // dagens kort er sett
+    dailyShown = todayStr();
+    touchStreak(); // å ta dagens kort teller som en dag i rekka
     save();
     return `
       <div class="daily-date">${dateEs}</div>
@@ -616,7 +767,10 @@
       .join("");
   }
 
-  function settingsView() {
+  /* Statusteksten under varselinnstillingene. Den oppdateres for seg selv:
+     bygges hele visningen om mens man stiller klokkeslettet eller velger
+     dager, mister feltet fokus og siden hopper til toppen. */
+  function notifStatusHTML() {
     const n = state.notif;
     const perm = "Notification" in window ? Notification.permission : "unsupported";
     // Statusen skal si hva som faktisk vil skje, ikke love mer enn appen holder
@@ -629,6 +783,16 @@
     else if (pushConfigured() && !pushSupported() && isIOS()) status = `<div class="notif-status warn">På iPhone må appen ligge på hjemskjermen for å kunne varsle. Trykk Del-knappen i Safari, velg «Legg til på Hjem-skjerm», åpne appen derfra og slå på varsler der.</div>`;
     else if (pushConfigured() && pushSupported()) status = `<div class="notif-status warn">Fikk ikke kontakt med varseltjenesten. Inntil videre vises varsler bare mens appen er åpen. Appen prøver igjen.</div>`;
     else status = `<div class="notif-status warn">Varsler vises bare mens appen er åpen. Bruk kalenderpåminnelsen under for å bli minnet på når appen er lukket.</div>`;
+    return status;
+  }
+
+  function refreshNotifStatus() {
+    const el = $("#notif-status");
+    if (el) el.innerHTML = notifStatusHTML();
+  }
+
+  function settingsView() {
+    const n = state.notif;
 
     return `
       <div class="section-label">Nivå</div>
@@ -650,7 +814,7 @@
         <div class="days">
           ${DAY_LABELS.map((d, i) => `<button class="day-chip ${n.days.includes(i) ? "on" : ""}" data-day="${i}" aria-pressed="${n.days.includes(i)}">${d}</button>`).join("")}
         </div>
-        ${status}
+        <div id="notif-status">${notifStatusHTML()}</div>
         <button class="btn-secondary" id="test-notif-btn">🔔 Send et testvarsel nå</button>
         <button class="btn-secondary" id="ics-btn">📅 Legg påminnelsen i kalenderen</button>
         <div class="notif-status">Kalenderpåminnelsen virker på alle telefoner, uavhengig av varslene over.</div>
@@ -681,6 +845,7 @@
     $$(".level-chip", view).forEach((b) =>
       b.addEventListener("click", () => {
         if (state.level === b.dataset.level) return;
+        cancelTimer(); // nytt nivå gir et annet kort: taletimeren gjaldt det gamle
         state.level = b.dataset.level;
         ensureQueue(state.level);
         if (typeof state.current[state.level] !== "number") drawCard(state.level, true);
@@ -700,7 +865,10 @@
         b.addEventListener("click", () => {
           state.favs = state.favs.filter((id) => id !== b.dataset.id);
           save();
-          renderTab();
+          // Fjern raden der den står, så lista ikke hopper til toppen
+          const row = b.closest(".fav-item");
+          if (row) row.remove();
+          if (state.favs.length === 0) renderTab();
         })
       );
       $$("[data-open]", view).forEach((p) =>
@@ -722,7 +890,13 @@
       <div style="width:100%;max-width:480px;text-align:left">${cardHTML(lvl, idx, { noNext: true })}</div>
     </div>`;
     bindCard(root, { noSwipe: true });
-    $("#close-overlay").addEventListener("click", () => (root.innerHTML = ""));
+    $("#close-overlay").addEventListener("click", () => {
+      root.innerHTML = "";
+      // Hjertet kan ha blitt slått av inne på kortet: da skal kortet ut av lista
+      const gone = $$(".fav-item").filter((el) => !state.favs.includes(el.dataset.id));
+      gone.forEach((el) => el.remove());
+      if (gone.length && state.favs.length === 0) renderTab();
+    });
   }
 
   /* ── Innstillinger ── */
@@ -732,7 +906,10 @@
     toggle.addEventListener("change", async () => {
       if (toggle.checked) {
         if (!("Notification" in window)) {
-          toast("Denne nettleseren støtter ikke varsler – bruk kalenderknappen!");
+          // På iPhone finnes varsler bare når appen ligger på Hjem-skjermen
+          toast(pushConfigured() && isIOS()
+            ? "På iPhone må appen ligge på Hjem-skjermen for å kunne varsle"
+            : "Denne nettleseren støtter ikke varsler – bruk kalenderknappen!");
           toggle.checked = false;
           return;
         }
@@ -752,7 +929,8 @@
         await unsubscribePush();
       }
       refreshNotifMode();
-      renderTab();
+      toggle.checked = state.notif.on;
+      refreshNotifStatus();
     });
 
     $("#notif-time", view).addEventListener("change", (e) => {
@@ -761,7 +939,7 @@
       save();
       scheduleNotification();
       queuePushSync();
-      renderTab();
+      refreshNotifStatus();
     });
 
     $$(".day-chip", view).forEach((b) =>
@@ -776,6 +954,7 @@
         save();
         scheduleNotification();
         queuePushSync();
+        refreshNotifStatus();
       })
     );
 
@@ -789,6 +968,7 @@
       state.seenCount = {};
       state.history = {};
       state.historySeeded = {};
+      state.reshuffled = {};
       LEVELS.forEach((l) => { state.historySeeded[l] = true; });
       drawCard(state.level, true);
       save();
@@ -940,7 +1120,7 @@
     const before = pushInSync();
     syncPush().then(() => {
       refreshNotifMode();
-      if (tab === "settings" && pushInSync() !== before) renderTab();
+      if (pushInSync() !== before) refreshNotifStatus();
     });
   }
 
@@ -951,7 +1131,7 @@
     pushSyncTimer = setTimeout(async () => {
       await syncPush(true);
       refreshNotifMode();
-      if (tab === "settings") renderTab();
+      refreshNotifStatus();
     }, 1200);
   }
 
@@ -1044,6 +1224,8 @@
           data: { url: "./app.html#daily" },
         });
         toast("Testvarsel vist. Planlagte varsler vises bare mens appen er åpen.");
+      } else {
+        toast("Fikk ikke sendt varsel her – prøv fra installert app");
       }
     } catch (e) {
       toast("Fikk ikke sendt varsel her – prøv fra installert app");
@@ -1088,7 +1270,11 @@
 
   function downloadICS() {
     const n = state.notif;
-    const days = n.days.length ? n.days : [0, 1, 2, 3, 4];
+    if (!n.days.length) {
+      toast("Velg minst én dag først");
+      return;
+    }
+    const days = n.days;
     const byday = days.map((d) => DAY_ICS[d]).join(",");
     const [hh, mm] = n.time.split(":").map(Number);
 
@@ -1113,7 +1299,7 @@
       "PRODID:-//Sobremesas//Spanskkort//NO",
       "BEGIN:VEVENT",
       "UID:sobremesa-daily-" + Date.now() + "@sobremesa",
-      "DTSTAMP:" + fmt(new Date()) + "Z",
+      "DTSTAMP:" + new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z",
       "DTSTART:" + fmt(first),
       "DURATION:PT15M",
       "RRULE:FREQ=WEEKLY;BYDAY=" + byday,
@@ -1145,7 +1331,7 @@
     const root = $("#overlay-root");
     let chosen = "B1";
     root.innerHTML = `
-      <div class="onboard">
+      <div class="onboard welcome">
         <h1 class="onboard-mark">Sobremesas</h1>
         <div class="onboard-tag">Spanske samtalekort</div>
         <p class="onboard-lead">Trekk et kort, ta en kaffe, og snakk spansk – sammen. Hvert kort har et spørsmål, oppfølgingsspørsmål, nyttige ord og en liten utfordring.<br><br>Hvilket nivå passer dere?</p>
@@ -1174,7 +1360,8 @@
     $("#onboard-go").addEventListener("click", () => {
       state.level = chosen;
       state.onboarded = true;
-      drawCard(chosen, true);
+      // Kortet under velkomstskjermen er alt trukket på B1: ikke trekk ett til
+      if (typeof state.current[chosen] !== "number") drawCard(chosen, true);
       save();
       root.innerHTML = "";
       renderTab();
@@ -1212,9 +1399,43 @@
 
   if (NAVIDAD) document.body.classList.add("navidad");
 
-  if (location.hash === "#daily") tab = "daily";
-  if (location.hash === "#spill") tab = "spill";
+  /* Varselet åpner appen på «#daily». Er appen alt åpen, lastes ikke siden på
+     nytt, så merket må følges også etter oppstart. Det fjernes når det er
+     brukt, slik at neste trykk på et varsel alltid gir en endring. */
+  function consumeHash() {
+    const h = location.hash.slice(1);
+    if (h !== "daily" && h !== "spill") return false;
+    tab = h;
+    closeFavOverlay();
+    try {
+      history.replaceState(null, "", location.pathname + location.search);
+    } catch (e) { /* ignorer */ }
+    return true;
+  }
 
+  // Et åpent favorittkort skal ikke bli liggende over fanen varselet åpner
+  function closeFavOverlay() {
+    if ($("#close-overlay")) $("#overlay-root").innerHTML = "";
+  }
+
+  consumeHash();
+  window.addEventListener("hashchange", () => {
+    if (consumeHash()) renderTab();
+  });
+
+  // Service workeren sier også fra direkte når et varsel trykkes
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("message", (e) => {
+      const t = e.data && e.data.type === "sobremesa-open" ? e.data.tab : "";
+      if (t === "daily" || t === "spill") {
+        tab = t;
+        closeFavOverlay();
+        renderTab();
+      }
+    });
+  }
+
+  LEVELS.forEach(cleanLevel);
   LEVELS.forEach(seedHistory);
   ensureQueue(state.level);
   renderStreak();
@@ -1231,9 +1452,14 @@
     if (!document.hidden) {
       scheduleNotification();
       resyncPush();
+      mirrorToSW(); // henter også datoen service workeren eventuelt har varslet på
+      if (timerEnd > Date.now()) holdScreen(true); // skjermlåsen slippes når appen skjules
+      renderStreak(); // dagen kan ha skiftet mens appen lå i bakgrunnen
       // Tegn bare på nytt når banneret faktisk skal dukke opp – ellers
       // ville kortet blitt bygget om (og gester avbrutt) ved hver retur
       if (tab === "deck" && pendingDaily() && !$("#pending-banner")) renderTab();
+      // Dagens kort skal være dagens, også når appen har ligget åpen over natta
+      if (tab === "daily" && dailyShown !== todayStr()) renderTab();
     }
   });
 

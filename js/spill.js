@@ -158,7 +158,11 @@
       if (!J().sound) return null;
       try {
         actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-        if (actx.state === "suspended") actx.resume();
+        // «interrupted» er iPhones tilstand etter en telefonsamtale eller skjermlås
+        if (actx.state !== "running") {
+          const p = actx.resume();
+          if (p && p.catch) p.catch(() => {});
+        }
       } catch (e) { actx = null; }
       return actx;
     }
@@ -197,11 +201,20 @@
     };
 
     let wake = null;
+    let wakeWanted = false;
     async function keepAwake(on) {
+      wakeWanted = on;
       try {
         if (on && !wake && navigator.wakeLock) {
-          wake = await navigator.wakeLock.request("screen");
-          wake.addEventListener("release", () => { wake = null; });
+          const w = await navigator.wakeLock.request("screen");
+          // Spillet kan være lukket, eller en annen forespørsel kan ha kommet
+          // først, mens vi ventet på svaret
+          if (!wakeWanted || wake) {
+            w.release().catch(() => {});
+            return;
+          }
+          wake = w;
+          w.addEventListener("release", () => { if (wake === w) wake = null; });
         } else if (!on && wake) {
           const w = wake;
           wake = null;
@@ -241,6 +254,16 @@
       rolling = false;
     }
 
+    /* Et dobbelttrykk skal ikke gå tvers gjennom til neste skjerm. Knappene der
+       ligger ofte akkurat der fingeren alt er, så det andre trykket kunne gi
+       et poeng ingen har sett kortet til, eller hoppe over fasiten. Trykk det
+       første øyeblikket etter at en skjerm er tegnet, teller derfor ikke. */
+    const QUIET_MS = 350;
+    let quietUntil = 0;
+    function hush() {
+      quietUntil = performance.now() + QUIET_MS;
+    }
+
     function mmss(ms) {
       const s = Math.max(0, Math.ceil(ms / 1000));
       return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
@@ -257,7 +280,7 @@
         const hat = lue ? `<span class="j-avatar-hat">${lue.replace("peek-lue", "j-lue")}</span>` : "";
         return `<span class="j-avatar ${p === 0 ? "mor" : "far"}"><span class="j-avatar-clip"><img src="${AVATARS[p]}" alt=""></span>${hat}</span>`;
       }
-      return `<span class="j-avatar"><span class="j-avatar-clip j-initial">${esc(name(p).charAt(0).toUpperCase())}</span></span>`;
+      return `<span class="j-avatar"><span class="j-avatar-clip j-initial">${esc(Array.from(name(p))[0].toUpperCase())}</span></span>`;
     }
 
     function lobbyView() {
@@ -338,7 +361,11 @@
           const p = +inp.dataset.p;
           J().names[p] = inp.value.trim().slice(0, 14) || DEFAULT_NAMES[p];
           save();
-          rerender();
+          // Fanen tegnes ikke på nytt her. Endringen kommer idet feltet mister
+          // fokus, altså midt i et trykk på noe annet, og da ville knappen
+          // eller feltet man trykket på blitt byttet ut under fingeren.
+          if (!inp.value.trim()) inp.value = name(p);
+          inp.previousElementSibling.outerHTML = avatar(p);
         })
       );
 
@@ -413,6 +440,13 @@
       // Et kort som ble avbrutt midt i klokka, starter på nytt fra «gjør klar»
       if (g.phase === "play") g.phase = "intro";
       if (!Array.isArray(g.turns)) g.turns = [0, 0]; // spill startet før turene ble talt
+      // Kortene kan ha endret seg siden spillet ble lagret
+      if (!DATA[g.level]) g.level = contentLevel();
+      if (g.phase === "intro") {
+        const list = DATA[g.level][g.cat];
+        if (!list) { g.phase = "roll"; g.cat = null; g.card = null; }
+        else if (!(g.card >= 0 && g.card < list.length)) g.card = draw(g.level, g.cat);
+      }
       isOpen = true;
       audio();
       keepAwake(true);
@@ -460,6 +494,13 @@
       root.innerHTML = `<div class="${cls}" data-phase="${g.phase}">${html}</div>`;
 
       const el = root.firstElementChild;
+      hush();
+      el.addEventListener("click", (e) => {
+        if (performance.now() < quietUntil) {
+          e.stopPropagation();
+          e.preventDefault();
+        }
+      }, true);
       $$(".j-close", el).forEach((b) => b.addEventListener("click", close));
 
       if (g.phase === "roll") bindRoll(g, el);
@@ -643,7 +684,7 @@
         return cardShell(g, c.s ? mmss(c.s * 1000) : "",
           `<div class="j-panel">
              <div class="j-reto-title" lang="es">${esc(c.t)}</div>
-             ${c.es ? `<p class="j-reto-es" lang="es">${esc(c.es)}</p>` : ""}
+             ${c.es ? `<p class="j-reto-es${/\S{24,}/.test(c.es) ? " long" : ""}" lang="es">${esc(c.es)}</p>` : ""}
              <p class="j-reto-do">${esc(c.d)}</p>
              ${c.s ? `<button class="j-start-clock" id="j-start-clock">Start klokka · ${c.s} sek</button>` : ""}
              ${c.a ? `<div class="j-fasit" id="j-fasit" hidden><div class="j-fasit-label">Fasit</div><p lang="es">${esc(c.a)}</p></div>` : ""}
@@ -759,6 +800,7 @@
         b.addEventListener("click", () => {
           let ok = b.dataset.ok === "1";
           stopClock();
+          el.classList.remove("urgent");
           if (startBtn) startBtn.remove();
           $("#j-fasit", el).hidden = false;
           const hint = $("#j-hint", el);
@@ -766,6 +808,7 @@
           say();
           const actions = $(".j-actions", el);
           actions.innerHTML = `<button class="j-btn ghost" id="j-flip">Endre</button><button class="j-btn light" id="j-confirm">Videre</button>`;
+          hush(); // de nye knappene ligger der de gamle lå
           $("#j-flip", actions).addEventListener("click", () => { ok = !ok; say(); });
           $("#j-confirm", actions).addEventListener("click", () => finish({ ok: ok }));
         })
@@ -844,6 +887,9 @@
           stopClock();
           sound.timeout();
           paint();
+          // Duellen er avgjort. Pause nå ville kastet resultatet, så knappen sperres
+          // det lille øyeblikket til poenget er delt ut.
+          $$(".j-close", el).forEach((b) => { b.disabled = true; });
           const loser = active;
           later(() => finish({
             winner: 1 - loser,
@@ -857,8 +903,10 @@
         if (e) e.preventDefault();
         if (over || p !== active) return;
         const now = performance.now();
+        if (now < quietUntil) return;
         if (!started) {
           started = true;
+          lockUntil = now + 350; // et dobbelttrykk på «start» er ikke et ord
           audio();
           arm();
           paint();
@@ -918,6 +966,7 @@
         no: g.cat === "reto" ? "" : c[1],
         note: res.note || "",
       };
+      touchStreak(); // et spilt kort teller som en dag i rekka
       const st = standing(g);
       g.next = st.state;
       if (st.state === "won") {
@@ -925,7 +974,6 @@
         g.winner = st.who;
         J().stats.played++;
         J().stats.wins[st.who]++;
-        touchStreak();
         sound.win();
       } else {
         g.phase = "result";
@@ -940,7 +988,7 @@
       return `<div class="j-pips">${[0, 1].map((p) => `
         <div class="j-pip-row ${g.last && g.last.who === p ? "scored" : ""}">
           <span class="j-pip-name">${esc(name(p))}</span>
-          <span class="j-pip-dots">${Array.from({ length: g.target }, (_, i) => `<i class="${i < g.scores[p] ? "on" : ""}${g.last && g.last.who === p && i === g.scores[p] - 1 ? " new" : ""}"></i>`).join("")}</span>
+          <span class="j-pip-dots">${Array.from({ length: Math.max(g.target, g.scores[0], g.scores[1]) }, (_, i) => `<i class="${i < g.scores[p] ? "on" : ""}${g.last && g.last.who === p && i === g.scores[p] - 1 ? " new" : ""}"></i>`).join("")}</span>
         </div>`).join("")}</div>`;
     }
 
@@ -1068,8 +1116,15 @@
       document.body.appendChild(el);
 
       const shownAt = performance.now();
+      // Bleke knapper til de virker. En klasse, ikke en animasjon, så det
+      // gjelder også for dem som har slått av bevegelse.
+      const sheet = $(".nytt", el);
+      sheet.classList.add("waiting");
+      setTimeout(() => sheet.classList.remove("waiting"), READ_MS);
+      let closed = false;
       const done = (go) => {
-        if (performance.now() - shownAt < READ_MS) return;
+        if (closed || performance.now() - shownAt < READ_MS) return;
+        closed = true;
         J().introSeen = true;
         save();
         el.classList.add("closing");

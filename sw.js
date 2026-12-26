@@ -1,5 +1,5 @@
 /* Sobremesas · service worker */
-const VERSION = "sobremesas-v33";
+const VERSION = "sobremesas-v34";
 const SHELL = [
   "./",
   "index.html",
@@ -40,7 +40,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== VERSION && k !== "sobremesa-state").map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== VERSION && k !== "sobremesa-state" && k !== "sobremesa-fonts").map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -68,12 +68,17 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(
       caches.open(VERSION).then(async (c) => {
         const hit = await c.match(e.request);
+        // Workeren må holdes i live til den nye utgaven er hentet OG lagret.
+        // Ellers kan oppdateringen bli avbrutt når svaret alt er sendt fra
+        // hurtigbufferen.
+        const keep = (p) => { try { e.waitUntil(p); } catch (err) { /* ignorer */ } };
         const refresh = fetch(e.request, { cache: "no-cache" })
           .then((res) => {
-            if (res.ok) c.put(e.request, res.clone());
+            if (res.ok) keep(c.put(e.request, res.clone()).catch(() => {}));
             return res;
           })
           .catch(() => hit);
+        keep(refresh);
         return hit || refresh;
       })
     );
@@ -197,7 +202,16 @@ self.addEventListener("notificationclick", (e) => {
   e.waitUntil(
     clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const c of list) {
-        if ("focus" in c) { c.navigate(url); return c.focus(); }
+        if ("focus" in c) {
+          // Er appen alt åpen, får den beskjed direkte. Da lastes ingenting på
+          // nytt, og det legges ikke et ekstra steg i historikken for hvert varsel.
+          // Andre sider (forsiden) sendes til appen.
+          let isApp = false;
+          try { isApp = new URL(c.url).pathname.endsWith("/app.html"); } catch (err) { /* ignorer */ }
+          if (isApp) c.postMessage({ type: "sobremesa-open", tab: url.split("#")[1] || "" });
+          else if ("navigate" in c) c.navigate(url).catch(() => {});
+          return c.focus();
+        }
       }
       return clients.openWindow(url);
     })

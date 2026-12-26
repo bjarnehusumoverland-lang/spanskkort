@@ -33,7 +33,9 @@ button, a {
   -webkit-tap-highlight-color: transparent;
 }
 
-html { color-scheme: light; }
+/* overscroll-behavior: appen har ingenting å laste på nytt, og et drag nedover
+   midt i et spill skal ikke kunne laste siden på nytt (Android) */
+html { color-scheme: light; overscroll-behavior: none; }
 
 body {
   margin: 0;
@@ -698,11 +700,17 @@ input[type="time"] {
 
 /* ── Toast ──────────────────────────────── */
 
+/* Midtstilt med auto-marger. Med left: 50% blir bredden aldri mer enn halve
+   skjermen, og korte beskjeder brytes over flere linjer. */
 .toast {
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: -webkit-fit-content;
+  width: fit-content;
   bottom: calc(86px + var(--safe-bottom));
-  transform: translateX(-50%) translateY(16px);
+  transform: translateY(16px);
   background: var(--ink);
   color: var(--paper);
   font-size: 13.5px;
@@ -717,7 +725,7 @@ input[type="time"] {
   text-align: center;
 }
 
-.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast.show { opacity: 1; transform: translateY(0); }
 
 /* ── Onboarding ─────────────────────────── */
 
@@ -734,6 +742,12 @@ input[type="time"] {
   text-align: center;
   overflow-y: auto;
 }
+
+/* Med justify-content: center havner toppen utenfor rekkevidde når innholdet
+   er høyere enn skjermen. Auto-marger midtstiller bare når det er plass. */
+.onboard.welcome { justify-content: flex-start; }
+.onboard.welcome > :first-child { margin-top: auto; }
+.onboard.welcome > :last-child { margin-bottom: auto; }
 
 .onboard-mark {
   font-family: var(--font-display);
@@ -824,6 +838,14 @@ input[type="time"] {
 @media (max-width: 430px) {
   .card-actions { flex-wrap: wrap; }
   .card-actions .btn-next { flex: 1 1 100%; order: 3; }
+}
+
+@media (max-width: 350px) {
+  .card-actions { gap: 6px; }
+  .timer-chip { padding: 0 11px; }
+  /* «X dager på rad» skal ikke ligge helt inntil navnet */
+  .top { gap: 8px; }
+  .streak { font-size: 12px; padding: 3px 9px; }
 }
 
 /* ── Dra-for-nytt-kort ──────────────────── */
@@ -1058,7 +1080,16 @@ body.navidad .stack { margin-top: 118px; }
   margin: 12px 0 6px;
 }
 
+/* Lange navn forkortes i stedet for å skyve bildene ut av panelet */
+.j-resume-score > span:not(.j-avatar) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .j-resume-score b {
+  flex-shrink: 0;
   white-space: nowrap;
   font-family: var(--font-display);
   font-size: 26px;
@@ -1163,6 +1194,7 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
 }
 
 .j-close svg { width: 18px; height: 18px; }
+.j-close:disabled { opacity: 0.35; }
 
 .j-scores { flex: 1; display: flex; gap: 6px; justify-content: center; min-width: 0; }
 
@@ -1509,7 +1541,16 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
   line-height: 1.3;
   margin: 4px 0;
   text-wrap: balance;
+  -webkit-hyphens: auto;
+  hyphens: auto;
 }
+
+/* Tungekrøll med ord på over tjue bokstaver */
+.j-reto-es.long { font-size: clamp(17px, 4.8vw, 21px); }
+
+/* Ingen tekst på et spillkort skal kunne stikke ut av kortet */
+.j-reto-es, .j-reto-do, .j-q, .j-no, .j-word-es, .j-word-no, .j-fasit p,
+.j-half-cat, .j-recap span, .j-recap small, .j-how, .j-cat-name { overflow-wrap: anywhere; }
 
 .j-reto-do { font-size: 17px; line-height: 1.5; color: var(--ink-soft); margin: 0; text-wrap: balance; }
 
@@ -1570,6 +1611,7 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
 .j-pips { margin-top: 18px; display: grid; gap: 9px; width: 100%; max-width: 320px; }
 
 .j-pip-row {
+  min-width: 0; /* raden er et rutenett-element: uten dette krymper den ikke */
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1578,7 +1620,8 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
   font-weight: 600;
 }
 
-.j-pip-dots { display: flex; gap: 5px; }
+.j-pip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.j-pip-dots { display: flex; gap: 5px; flex-shrink: 0; }
 
 .j-pip-dots i {
   width: 13px;
@@ -1724,12 +1767,17 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
 .j-duel-label { display: flex; align-items: center; gap: 5px; }
 .j-duel-label svg { width: 16px; height: 16px; }
 
-.j-words .vocab-es { flex-shrink: 0; max-width: 62%; }
+/* Får ikke oversettelsen plass ved siden av det spanske, går den ned på
+   sin egen linje. Da brytes ingen ord midt i, og ingenting stikker ut. */
+.j-words .vocab-row { flex-wrap: wrap; column-gap: 14px; row-gap: 0; }
+.j-words .vocab-es { flex: 0 1 auto; max-width: 100%; }
+.j-words .vocab-no { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 
 /* Smale telefoner: navnene trenger plassen mer enn bildene gjør */
 @media (max-width: 359px) {
   .j-top .j-player .j-avatar { display: none; }
   .j-top .j-player { padding-left: 11px; }
+  .j-resume-score .j-avatar { display: none; }
 }
 
 /* ── «Nytt i appen» (vises én gang) ─────── */
@@ -1739,17 +1787,24 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
   inset: 0;
   z-index: 150;
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  overflow-y: auto;
   padding: 16px 14px calc(16px + var(--safe-bottom));
   background: rgba(10, 15, 24, 0.6);
   animation: nytt-fade 0.25s ease;
   transition: opacity 0.2s ease;
 }
 
-.nytt-backdrop.closing { opacity: 0; pointer-events: none; }
+/* Bakgrunnen tar fortsatt imot trykk mens den toner ut, så et dobbelttrykk
+   ikke faller gjennom til menyen under */
+.nytt-backdrop.closing { opacity: 0; }
 
+/* margin-top: auto legger kortet nederst når det er plass, og lar det rulles
+   fra toppen på lave skjermer */
 .nytt {
+  margin-top: auto;
+  flex-shrink: 0;
   width: 100%;
   max-width: 440px;
   background: var(--card);
@@ -1806,11 +1861,8 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
 .nytt .btn-next { display: block; width: 100%; }
 
 /* Knappene er bleke til de virker (se READ_MS i spill.js) */
-.nytt .btn-next, .nytt .btn-secondary { animation: nytt-ready 0.35s ease 1.8s backwards; }
-
-@keyframes nytt-ready {
-  from { opacity: 0.35; }
-}
+.nytt .btn-next, .nytt .btn-secondary { transition: opacity 0.35s ease, transform 0.15s ease, background 0.15s ease; }
+.nytt.waiting .btn-next, .nytt.waiting .btn-secondary { opacity: 0.35; }
 
 @keyframes nytt-fade {
   from { opacity: 0; }
