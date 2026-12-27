@@ -423,7 +423,6 @@
             <span class="j-rule-text"><b lang="es">${CATS[f].name}</b>${CATS[f].rule}</span>
             <span class="switch"><input type="checkbox" data-cat="${f}" aria-label="${CATS[f].name} på terningen" ${catOn(f) ? "checked" : ""}><span class="knob"></span></span>
           </div>`).join("")}
-          <p class="desc" style="margin:12px 0 0">Den som kaster terningen, viser kortet. Den andre kan vinne det: ved å gjette riktig i Adivina, Explica og Mímica, ved å svare riktig i Traduce, eller ved å klare utfordringen i Reto. Dere kaster to ganger på rad hver. Categoría og Caza el error er ekstrarunder som begge kan vinne. Begge får like mange kort å vinne, og står det likt til slutt, avgjør en duell.</p>
         </div>
         ${repaso}
         ${stats}
@@ -740,14 +739,14 @@
         categoria: {
           how: tiebreak
             ? `Dere står likt etter like mange kort. Vinneren av denne duellen vinner hele spillet. Si et ord i kategorien og trykk på din halvdel.${pace}`
-            : `Legg telefonen på bordet mellom dere. Si et ord i kategorien og trykk på din halvdel. Den som nøler for lenge, taper.${pace} Duellen er en ekstrarunde, så ${b} kaster igjen etterpå.`,
+            : `Legg telefonen på bordet mellom dere. Si et ord i kategorien og trykk på din halvdel. Den som nøler for lenge, taper.${pace}`,
           go: "Til duellen", foot: `${esc(name(0))} sitter nederst, ${esc(name(1))} øverst`,
         },
         traduce: { how: `${b} leser glosene høyt på norsk, og ${a} svarer på spansk. Med ${SPRINT_GOAL} riktige på ${WORD_SECS} sekunder får ${a} kortet.`, go: "Vis første glose og start klokka", foot: hand },
         error: {
           how: own
-            ? `Legg telefonen på bordet mellom dere. Dere får hver deres setning med én feil. Den som først trykker på ordet som er feil i sin setning, får kortet. Det er en ekstrarunde, så ${b} kaster igjen etterpå.`
-            : `Legg telefonen på bordet mellom dere. Setningen har én feil. Den som først trykker på ordet som er feil, får kortet. Det er en ekstrarunde, så ${b} kaster igjen etterpå.`,
+            ? `Legg telefonen på bordet mellom dere. Dere får hver deres setning med én feil. Den som først trykker på ordet som er feil i sin setning, får kortet.`
+            : `Legg telefonen på bordet mellom dere. Setningen har én feil. Den som først trykker på ordet som er feil, får kortet.`,
           go: "Til setningen", foot: `${esc(name(0))} sitter nederst, ${esc(name(1))} øverst`,
         },
         reto: { how: `${a} får en liten utfordring, og får kortet hvis den klares. ${b} er dommer.`, go: "Vis utfordringen", foot: "Begge kan se på skjermen" },
@@ -1413,20 +1412,35 @@
        trykk som var på vei mot noe annet ikke lukker den ulest. */
 
     const READ_MS = 2000;
+    /* Utgaven av meldingen. Øk tallet når noe nytt skal fortelles til dem
+       som alt har lest den forrige. Utgave 1 var at Spill-fanen kom. */
+    const NEWS = 2;
 
     function announce(onTry) {
-      if (J().introSeen || !hasContent() || $(".nytt-backdrop")) return;
+      const seen = J().newsSeen || (J().introSeen ? 1 : 0);
+      if (seen >= NEWS || !hasContent() || $(".nytt-backdrop")) return;
+      // Har man aldri lest om spillet, er alt nytt, og den første meldingen
+      // dekker det. Ellers fortelles bare det som er kommet til siden.
+      const first = seen === 0;
+      const icons = first ? PLAYABLE : ["traduce", "error"];
 
       const el = document.createElement("div");
       el.className = "nytt-backdrop";
       el.innerHTML = `
         <div class="nytt" role="dialog" aria-modal="true" aria-labelledby="nytt-title">
           <div class="nytt-icons" aria-hidden="true">
-            ${PLAYABLE.map((f) => `<span class="j-cat-${f}">${CATS[f].icon}</span>`).join("")}
+            ${icons.map((f) => `<span class="j-cat-${f}">${CATS[f].icon}</span>`).join("")}
           </div>
           <div class="nytt-tag">Nytt i appen</div>
-          <h2 id="nytt-title">Julegaven som fortsetter å gi</h2>
-          <p>Trodde dere at dere var ferdige med å pakke opp? Nå har appen fått spill. Kast terningen og kjemp om kortene: gjett svaret, forklar ordet, mim eller ta en ordduell.</p>
+          ${first
+            ? `<h2 id="nytt-title">Julegaven som fortsetter å gi</h2>
+          <p>Trodde dere at dere var ferdige med å pakke opp? Nå har appen fått spill. Kast terningen og kjemp om kortene: gjett svaret, forklar ordet, mim eller ta en ordduell.</p>`
+            : `<h2 id="nytt-title">Julegaven som fortsetter å gi, gir enda litt til</h2>
+          <ul class="nytt-list">
+            <li><b lang="es">Traduce</b> Kapp om glosene fra samtalekortene.</li>
+            <li><b lang="es">Caza el error</b> Førstemann til å finne feilen i setningen vinner.</li>
+            <li><b>Eget nivå</b> Dere kan spille på hvert deres nivå.</li>
+          </ul>`}
           <button class="btn-next" id="nytt-try">Prøv spillet →</button>
           <button class="btn-secondary" id="nytt-later">Senere</button>
         </div>`;
@@ -1443,6 +1457,7 @@
         if (closed || performance.now() - shownAt < READ_MS) return;
         closed = true;
         J().introSeen = true;
+        J().newsSeen = NEWS;
         save();
         el.classList.add("closing");
         setTimeout(() => el.remove(), 220);

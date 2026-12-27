@@ -1997,6 +1997,18 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
 
 .nytt p { font-size: 15.5px; line-height: 1.55; color: var(--ink-soft); margin: 0 0 18px; }
 
+.nytt-list { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 10px; text-align: left; }
+.nytt-list li { font-size: 15px; line-height: 1.45; color: var(--ink-soft); }
+
+.nytt-list b {
+  display: block;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 18px;
+  color: var(--ink);
+}
+
 .nytt .btn-next { display: block; width: 100%; }
 
 /* Knappene er bleke til de virker (se READ_MS i spill.js) */

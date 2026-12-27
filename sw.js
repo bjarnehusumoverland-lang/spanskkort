@@ -1,5 +1,5 @@
 /* Sobremesas · service worker */
-const VERSION = "sobremesas-v35";
+const VERSION = "sobremesas-v37";
 const SHELL = [
   "./",
   "index.html",
@@ -39,11 +39,33 @@ self.addEventListener("install", (e) => {
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== VERSION && k !== "sobremesa-state" && k !== "sobremesa-fonts").map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys().then(async (keys) => {
+      // Ligger det en eldre utgave her, er dette en oppdatering og ikke første installasjon
+      const upgrade = keys.some((k) => k.startsWith("sobremesas-v") && k !== VERSION);
+      await Promise.all(keys.filter((k) => k !== VERSION && k !== "sobremesa-state" && k !== "sobremesa-fonts").map((k) => caches.delete(k)));
+      await self.clients.claim();
+      if (upgrade) await refreshClients();
+    })
   );
 });
+
+/* Etter en oppdatering kjører sidene som alt er åpne, fortsatt den gamle
+   utgaven. De får beskjed, og laster seg selv på nytt så snart det ikke
+   forstyrrer (se reloadWhenIdle i app.js). En side som ikke svarer, er fra
+   før denne ordningen fantes eller ligger i bakgrunnen, og lastes på nytt
+   herfra. */
+async function refreshClients() {
+  const list = await self.clients.matchAll({ type: "window" });
+  await Promise.all(list.map((c) => new Promise((done) => {
+    const ch = new MessageChannel();
+    const t = setTimeout(() => {
+      if ("navigate" in c) c.navigate(c.url).catch(() => {});
+      done();
+    }, 1500);
+    ch.port1.onmessage = () => { clearTimeout(t); done(); };
+    try { c.postMessage({ type: "sobremesa-updated" }, [ch.port2]); } catch (err) { /* venter ut tiden */ }
+  })));
+}
 
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);

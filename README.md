@@ -62,7 +62,9 @@ spiller nivået fra Kort-fanen.
 
 Alle får en melding om at Spill er nytt, også nye brukere etter velkomstskjermen. Den må
 lukkes med en av knappene, og knappene virker ikke de første to sekundene, så den ikke
-forsvinner ulest. Når den er lukket, kommer den aldri igjen.
+forsvinner ulest. Når den er lukket, kommer den aldri igjen. Kommer det noe nytt senere,
+økes `NEWS` i `js/spill.js`: da får de som har lest den forrige meldingen, en ny med bare
+det som er kommet til.
 
 Spillkortene ligger i `js/data/juego-{b1,b2,c1,c2}.js`, 244 kort per nivå. Traduce har ingen
 egne kort, men henter glosene fra samtalekortene i `js/data/{b1,b2,c1,c2}.js`. Nivåene skiller
@@ -70,6 +72,15 @@ seg slik: på B1 og B2 er Mímica handlinger, og Explica har ingen forbudte ord.
 Explica to forbudte ord per kort, og Mímica er faste uttrykk som mimes bokstavelig. På C2
 har Explica tre forbudte ord, og Mímica er ordtak og sjeldnere uttrykk. Duellen gir 8, 7,
 6 og 5 sekunder per ord fra B1 til C2.
+
+## Oppdateringer
+
+Appen ligger i en hurtigbuffer på telefonen, så den virker uten nett. Hver gang innholdet
+endres, må `VERSION` i `sw.js` økes. Da henter telefonen den nye utgaven neste gang appen
+åpnes med nett, og siden lastes på nytt av seg selv etter noen sekunder. Det skjer ikke
+midt i et spill, en taletid eller mens noen skriver: da venter omlastingen til det er
+ledig. Appen ser også etter ny utgave hver gang den kommer fram igjen på skjermen, siden
+en installert app kan ligge åpen i dagevis.
 
 ## Kjøre lokalt
 

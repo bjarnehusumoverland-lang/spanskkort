@@ -1394,7 +1394,36 @@
   );
 
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    navigator.serviceWorker.register("sw.js").then((reg) => {
+      // En installert app kan ligge åpen i dagevis. Se derfor etter ny utgave
+      // hver gang appen kommer fram igjen, ikke bare når den startes.
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) reg.update().catch(() => {});
+      });
+    }).catch(() => {});
+  }
+
+  /* En ny utgave er hentet. Siden lastes på nytt så snart det ikke forstyrrer:
+     ikke midt i et spill, en taletid, velkomsten eller mens noen skriver. */
+  let reloading = false;
+  function reloadWhenIdle() {
+    if (reloading) return;
+    reloading = true;
+    const busy = () =>
+      $("#overlay-root").innerHTML.trim() !== "" ||
+      timerEnd > Date.now() ||
+      !state.onboarded ||
+      !!$(".nytt-backdrop") ||
+      /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "");
+    const attempt = () => {
+      if (busy()) return false;
+      save();
+      location.reload();
+      return true;
+    };
+    if (!attempt()) {
+      const iv = setInterval(() => { if (attempt()) clearInterval(iv); }, 1500);
+    }
   }
 
   if (NAVIDAD) document.body.classList.add("navidad");
@@ -1426,6 +1455,12 @@
   // Service workeren sier også fra direkte når et varsel trykkes
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.addEventListener("message", (e) => {
+      if (e.data && e.data.type === "sobremesa-updated") {
+        // svaret forteller service workeren at siden ordner omlastingen selv
+        if (e.ports && e.ports[0]) e.ports[0].postMessage("ok");
+        reloadWhenIdle();
+        return;
+      }
       const t = e.data && e.data.type === "sobremesa-open" ? e.data.tab : "";
       if (t === "daily" || t === "spill") {
         tab = t;
