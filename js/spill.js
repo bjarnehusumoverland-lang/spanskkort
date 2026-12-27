@@ -5,6 +5,27 @@
   "use strict";
 
   const DATA = self.JUEGO || {};
+  const DECKS = self.DECKS || {};
+
+  /* Glosesprinten har ingen egne kort. Den bruker glosene fra samtalekortene
+     på samme nivå, så spillet repeterer ordene fra samtalene. GLOSA_FROM husker
+     hvilket samtalekort hver glose kommer fra. */
+  const GLOSA_FROM = {};
+  Object.keys(DATA).forEach((lvl) => {
+    const seen = new Set();
+    const list = [];
+    const from = [];
+    (DECKS[lvl] || []).forEach((card, i) =>
+      (card.v || []).forEach((w) => {
+        if (seen.has(w[0])) return;
+        seen.add(w[0]);
+        list.push([w[0], w[1]]);
+        from.push(i);
+      })
+    );
+    DATA[lvl].traduce = list;
+    GLOSA_FROM[lvl] = from;
+  });
 
   const icon = (inner) =>
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + "</svg>";
@@ -25,10 +46,20 @@
       rule: "Mim. Den andre sier ordet på spansk.",
       icon: icon('<path d="M5 4.5h14V12a7 7 0 0 1-14 0z"/><path d="M9 9.5h.01M15 9.5h.01"/><path d="M9.3 13.3c1.6 1.6 3.8 1.6 5.4 0"/>'),
     },
+    traduce: {
+      name: "Traduce", no: "Glosesprint",
+      rule: "Si glosene på spansk. Fem riktige på ett minutt.",
+      icon: icon('<path d="M4 8.5h14"/><path d="m14.5 5 3.5 3.5-3.5 3.5"/><path d="M20 15.5H6"/><path d="M9.5 12 6 15.5 9.5 19"/>'),
+    },
     categoria: {
       name: "Categoría", no: "Ordduell",
       rule: "Ordduell. Den som nøler for lenge, taper.",
       icon: icon('<path d="M12 3c1 3 4.5 5 4.5 9.5a4.5 4.5 0 0 1-9 0c0-1.8.8-3 1.8-4 .3 1.4 1 2.2 1.7 2.5C10.6 8.5 11 5.5 12 3z"/>'),
+    },
+    error: {
+      name: "Caza el error", no: "Finn feilen",
+      rule: "Trykk på ordet som er feil. Førstemann vinner.",
+      icon: icon('<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.3 15.3 4.7 4.7"/><path d="m8.5 8.5 4 4M12.5 8.5l-4 4"/>'),
     },
     reto: {
       name: "Reto", no: "Utfordring",
@@ -42,9 +73,15 @@
     },
   };
 
-  const FACES = ["adivina", "explica", "mimica", "categoria", "reto", "elige"];
+  const FACES = ["adivina", "explica", "mimica", "traduce", "categoria", "error", "reto", "elige"];
   const PLAYABLE = FACES.filter((f) => f !== "elige");
-  const WORD_SECS = 60;                                 // Explica og Mímica
+  /* Ekstrarunder: telefonen ligger på bordet, og begge kan vinne kortet */
+  const LEVELS = ["B1", "B2", "C1", "C2"].filter((l) => DATA[l]);
+  const DUELS = ["categoria", "error"];
+  const isDuel = (cat) => DUELS.includes(cat);
+  const WORD_SECS = 60;                                 // Explica, Mímica og Traduce
+  const SPRINT_GOAL = 5;                                // riktige gloser som gir kortet i Traduce
+  const ERROR_SECS = 30;                                // Caza el error
   const DUEL_SECS = { B1: 8, B2: 7, C1: 6, C2: 5 };     // per ord i duellen, ved start
   const DUEL_MIN = 4;
   const DEFAULT_NAMES = ["Mamá", "Papá"];
@@ -53,12 +90,12 @@
   const PAUSE_SVG = icon('<path d="M9 6v12M15 6v12"/>');
 
   self.SPILL = function (api) {
-    const { state, save, $, $$, esc, shuffle, toast, touchStreak, rerender, levelChips, lue } = api;
+    const { state, save, $, $$, esc, shuffle, toast, touchStreak, rerender, lue } = api;
 
     /* ── Tilstand ── */
 
     state.juego = Object.assign(
-      { names: DEFAULT_NAMES.slice(), target: 5, sound: true, cats: {}, game: null, queues: {}, repaso: [], stats: { played: 0, wins: [0, 0] } },
+      { names: DEFAULT_NAMES.slice(), levels: [null, null], target: 5, sound: true, cats: {}, game: null, queues: {}, repaso: [], stats: { played: 0, wins: [0, 0] } },
       state.juego || {}
     );
     const J = () => state.juego;
@@ -74,8 +111,11 @@
     const catOn = (f) => J().cats[f] !== false;
 
     function playableOn() {
-      const list = PLAYABLE.filter(catOn);
-      return list.length ? list : PLAYABLE.slice();
+      const g = game();
+      const lvls = g && Array.isArray(g.levels) ? g.levels : [playerLevel(0), playerLevel(1)];
+      const has = PLAYABLE.filter((f) => lvls.every((l) => (DATA[l][f] || []).length));
+      const list = has.filter(catOn);
+      return list.length ? list : has;
     }
 
     // «Tú eliges» gir bare mening når det finnes noe å velge mellom
@@ -92,6 +132,23 @@
       return !!DATA.B1;
     }
 
+    /* Hver spiller kan ha sitt eget nivå. Kortene en spiller kan vinne, trekkes
+       alltid på spillerens nivå, så dere kan konkurrere selv om den ene er
+       kommet lenger enn den andre. Uten eget valg følger spilleren nivået fra
+       Kort-fanen. */
+    function playerLevel(p) {
+      const l = (J().levels || [])[p];
+      return DATA[l] ? l : contentLevel();
+    }
+
+    const mixed = (g) => g.levels[0] !== g.levels[1];
+
+    /* Nivået et kort trekkes på. Ordduellen har alltid én felles kategori, og
+       den hentes fra det laveste av de to nivåene, så begge kan være med. Der
+       ligger forskjellen i tiden per ord. Ellers er det spillerens eget nivå. */
+    const cardLevel = (g, p) =>
+      g.cat === "categoria" ? LEVELS.find((l) => g.levels.includes(l)) : g.levels[p];
+
     /* Hver kategori har sin egen bunke som stokkes tilfeldig. Ingen kort kommer
        igjen før hele bunken er brukt, og bunken huskes mellom spill og mellom
        hver gang appen åpnes. Når bunken stokkes på nytt, legges de sist brukte
@@ -107,6 +164,13 @@
       if (!q.length) {
         const fresh = shuffle([...Array(n).keys()]);
         q = fresh.filter((i) => !recent.includes(i)).concat(fresh.filter((i) => recent.includes(i)));
+        // Glosesprinten tar først glosene fra samtalekortene dere har vært gjennom
+        if (cat === "traduce") {
+          const talked = new Set((state.history && state.history[level]) || []);
+          if (state.current && state.current[level] >= 0) talked.add(state.current[level]);
+          const from = GLOSA_FROM[level] || [];
+          q = q.filter((i) => talked.has(from[i])).concat(q.filter((i) => !talked.has(from[i])));
+        }
       }
       const idx = q.shift();
       queues[cat] = q;
@@ -114,8 +178,14 @@
       return idx;
     }
 
+    /* Kortet til spiller p. På vanlige kort er det ett kort, på nivået til den
+       som kan vinne det. I Caza el error har hver sitt kort når nivåene er ulike. */
+    function cardFor(g, p) {
+      return DATA[cardLevel(g, p)][g.cat][g.cards ? g.cards[p] : g.card];
+    }
+
     function cardOf(g) {
-      return DATA[g.level][g.cat][g.card];
+      return cardFor(g, g.turn);
     }
 
     function newGame(startTurn) {
@@ -123,10 +193,11 @@
         scores: [0, 0],
         turn: typeof startTurn === "number" ? startTurn : (Math.random() < 0.5 ? 0 : 1),
         target: J().target,
-        level: contentLevel(),
+        levels: [playerLevel(0), playerLevel(1)],
         phase: "roll",
         cat: null,
         card: null,
+        cards: null,     // ekstrarundene: ett kort per spiller
         lastFace: null,
         turns: [0, 0],   // fullførte turer per spiller (duellen teller ikke)
         duels: 0,
@@ -192,6 +263,7 @@
     const sound = {
       tick: () => beep(990, 0.05, 0, 0.07),
       tap: () => beep(740, 0.07, 0, 0.12),
+      no: () => beep(277, 0.16, 0, 0.13),
       warn: () => beep(660, 0.08, 0, 0.14),
       land: () => { beep(392, 0.1); beep(587, 0.16, 0.09); },
       point: () => { beep(523, 0.12); beep(659, 0.12, 0.11); beep(784, 0.26, 0.22); buzz(40); },
@@ -295,15 +367,20 @@
             <div class="j-resume-score">
               ${avatar(0)}<span>${esc(name(0))}</span><b>${g.scores[0]} – ${g.scores[1]}</b><span>${esc(name(1))}</span>${avatar(1)}
             </div>
-            <p class="desc">Først til ${g.target} kort · nivå ${g.level}</p>
+            <p class="desc">Først til ${g.target} kort · ${levelText(g)}</p>
             <button class="btn-next" id="j-continue">Fortsett spillet →</button>
             <button class="btn-secondary btn-danger" id="j-abandon">Avslutt dette spillet</button>
           </div>`
         : `<div class="panel">
             <h3>Hvem spiller?</h3>
-            <p class="desc">Dere deler på telefonen. Kast terningen, løs oppgaven på kortet og samle poeng.</p>
+            <p class="desc">Dere deler på telefonen. Velg nivå for hver av dere. Kortene du kan vinne, er alltid på ditt nivå.</p>
             <div class="j-names">
-              ${[0, 1].map((p) => `<label class="j-name">${avatar(p)}<input type="text" data-p="${p}" maxlength="14" value="${esc(name(p))}" aria-label="Navn på spiller ${p + 1}" autocomplete="off" autocapitalize="words"></label>`).join("")}
+              ${[0, 1].map((p) => `<div class="j-seat">
+                <label class="j-name">${avatar(p)}<input type="text" data-p="${p}" maxlength="14" value="${esc(name(p))}" aria-label="Navn på spiller ${p + 1}" autocomplete="off" autocapitalize="words"></label>
+                <div class="j-levels" role="group" aria-label="Nivå for ${esc(name(p))}">
+                  ${LEVELS.map((l) => `<button class="day-chip ${playerLevel(p) === l ? "on" : ""}" data-plevel="${p}:${l}" aria-pressed="${playerLevel(p) === l}">${l}</button>`).join("")}
+                </div>
+              </div>`).join("")}
             </div>
             <div class="help-label" style="margin-top:14px">Først til</div>
             <div class="j-targets">
@@ -323,7 +400,7 @@
       const repaso = J().repaso.length
         ? `<div class="section-label">Ord å øve på</div>
            <div class="panel">
-             <p class="desc">Ord dere ikke rakk i Explica og Mímica. De strykes når dere klarer dem.</p>
+             <p class="desc">Ord dere bommet på i Explica, Mímica og Traduce. De strykes når dere klarer dem.</p>
              <div class="vocab">
                ${J().repaso.slice().reverse().map((w) => `<div class="vocab-row"><span class="vocab-es" lang="es">${esc(w[0])}</span><span class="vocab-no">${esc(w[1])}</span></div>`).join("")}
              </div>
@@ -335,9 +412,7 @@
         ? `<p class="about">${st.played} spill fullført · ${esc(name(0))} ${st.wins[0]} – ${st.wins[1]} ${esc(name(1))}</p>`
         : "";
 
-      // Nivåvelgeren ligger øverst, på samme plass som i Kort-fanen
       return `
-        ${levelChips()}
         ${note}
         ${top}
         <div class="section-label">Kategorier på terningen</div>
@@ -348,11 +423,18 @@
             <span class="j-rule-text"><b lang="es">${CATS[f].name}</b>${CATS[f].rule}</span>
             <span class="switch"><input type="checkbox" data-cat="${f}" aria-label="${CATS[f].name} på terningen" ${catOn(f) ? "checked" : ""}><span class="knob"></span></span>
           </div>`).join("")}
-          <p class="desc" style="margin:12px 0 0">Den som kaster terningen, viser kortet. Den andre kan vinne det: ved å gjette riktig i Adivina, Explica og Mímica, eller ved å klare utfordringen i Reto. Dere kaster to ganger på rad hver. Duellen er en ekstrarunde som begge kan vinne. Begge får like mange kort å vinne, og står det likt til slutt, avgjør en duell.</p>
+          <p class="desc" style="margin:12px 0 0">Den som kaster terningen, viser kortet. Den andre kan vinne det: ved å gjette riktig i Adivina, Explica og Mímica, ved å svare riktig i Traduce, eller ved å klare utfordringen i Reto. Dere kaster to ganger på rad hver. Categoría og Caza el error er ekstrarunder som begge kan vinne. Begge får like mange kort å vinne, og står det likt til slutt, avgjør en duell.</p>
         </div>
         ${repaso}
         ${stats}
       `;
+    }
+
+    function levelText(g) {
+      if (!Array.isArray(g.levels)) return "nivå " + g.level;
+      return mixed(g)
+        ? `${esc(name(0))} på ${g.levels[0]}, ${esc(name(1))} på ${g.levels[1]}`
+        : "nivå " + g.levels[0];
     }
 
     function bindLobby(view) {
@@ -366,6 +448,17 @@
           // eller feltet man trykket på blitt byttet ut under fingeren.
           if (!inp.value.trim()) inp.value = name(p);
           inp.previousElementSibling.outerHTML = avatar(p);
+        })
+      );
+
+      $$("[data-plevel]", view).forEach((b) =>
+        b.addEventListener("click", () => {
+          const [p, l] = b.dataset.plevel.split(":");
+          // den andre spilleren beholder nivået som vises nå
+          J().levels = [playerLevel(0), playerLevel(1)];
+          J().levels[+p] = l;
+          save();
+          rerender();
         })
       );
 
@@ -440,12 +533,21 @@
       // Et kort som ble avbrutt midt i klokka, starter på nytt fra «gjør klar»
       if (g.phase === "play") g.phase = "intro";
       if (!Array.isArray(g.turns)) g.turns = [0, 0]; // spill startet før turene ble talt
+      // spill startet før hver spiller fikk sitt eget nivå
+      if (!Array.isArray(g.levels)) g.levels = [g.level, g.level];
       // Kortene kan ha endret seg siden spillet ble lagret
-      if (!DATA[g.level]) g.level = contentLevel();
+      g.levels = g.levels.map((l) => (DATA[l] ? l : contentLevel()));
       if (g.phase === "intro") {
-        const list = DATA[g.level][g.cat];
-        if (!list) { g.phase = "roll"; g.cat = null; g.card = null; }
-        else if (!(g.card >= 0 && g.card < list.length)) g.card = draw(g.level, g.cat);
+        if (!g.levels.every((l) => DATA[l][g.cat])) { g.phase = "roll"; g.cat = null; g.card = null; g.cards = null; }
+        else {
+          if (isDuel(g.cat) && !Array.isArray(g.cards)) g.cards = [g.card, g.card];
+          if (!isDuel(g.cat)) g.cards = null;
+          const ok = (p) => {
+            const i = g.cards ? g.cards[p] : g.card;
+            return i >= 0 && i < DATA[cardLevel(g, p)][g.cat].length;
+          };
+          if (!(isDuel(g.cat) ? [0, 1] : [g.turn]).every(ok)) pick(g, g.cat);
+        }
       }
       isOpen = true;
       audio();
@@ -467,7 +569,7 @@
 
     function topHTML(g) {
       // i duellen ligger telefonen på bordet, så ingen er markert
-      const duelNow = g.cat === "categoria" && g.phase === "intro";
+      const duelNow = isDuel(g.cat) && g.phase === "intro";
       return `<header class="j-top">
         <button class="j-close" aria-label="Sett spillet på pause">${PAUSE_SVG}</button>
         <div class="j-scores">
@@ -483,12 +585,12 @@
       if (!g) return close();
       const root = $("#overlay-root");
       const colored = g.cat && (g.phase === "intro" || g.phase === "play" || g.phase === "result");
-      const cls = "juego" + (colored ? " colored j-cat-" + g.cat : "") + (g.phase === "play" && g.cat === "categoria" ? " duel" : "");
+      const cls = "juego" + (colored ? " colored j-cat-" + g.cat : "") + (g.phase === "play" && isDuel(g.cat) ? " duel" : "");
       const html =
         g.phase === "roll" ? rollHTML(g) :
         g.phase === "choose" ? chooseHTML(g) :
         g.phase === "intro" ? introHTML(g) :
-        g.phase === "play" ? (g.cat === "categoria" ? duelHTML(g) : playHTML(g)) :
+        g.phase === "play" ? (g.cat === "categoria" ? duelHTML(g) : g.cat === "error" ? errorHTML(g) : playHTML(g)) :
         g.phase === "result" ? resultHTML(g) :
         wonHTML(g);
       root.innerHTML = `<div class="${cls}" data-phase="${g.phase}">${html}</div>`;
@@ -508,6 +610,8 @@
       else if (g.phase === "intro") bindIntro(g, el);
       else if (g.phase === "play") {
         if (g.cat === "categoria") bindDuel(g, el);
+        else if (g.cat === "error") bindError(g, el);
+        else if (g.cat === "traduce") bindSprint(g, el);
         else if (g.cat === "adivina") bindAdivina(g, el);
         else if (g.cat === "reto") bindReto(g, el);
         else bindWord(g, el);
@@ -518,7 +622,16 @@
 
     function pick(g, cat) {
       g.cat = cat;
-      g.card = draw(g.level, cat);
+      if (isDuel(cat)) {
+        // Samme kort til begge, unntatt i Caza el error med ulike nivå: der får
+        // hver sin setning på sitt nivå.
+        const first = draw(cardLevel(g, 0), cat);
+        g.cards = [first, cat === "error" && mixed(g) ? draw(cardLevel(g, 1), cat) : first];
+        g.card = first;
+      } else {
+        g.cards = null;
+        g.card = draw(g.levels[g.turn], cat);
+      }
       g.phase = "intro";
     }
 
@@ -593,7 +706,7 @@
           <h2 class="j-cat-name" lang="es">Tú eliges</h2>
           <p class="j-how"><b>${esc(name(g.turn))}</b> velger kategori.</p>
         </div>
-        <div class="j-choices">
+        <div class="j-choices${playableOn().length > 5 ? " many" : ""}">
           ${playableOn().map((f) => `<button class="j-choice j-cat-${f}" data-cat="${f}">${CATS[f].icon}<span><b lang="es">${CATS[f].name}</b>${CATS[f].no}</span></button>`).join("")}
         </div>`;
     }
@@ -616,15 +729,26 @@
       const b = `<b>${esc(name(1 - g.turn))}</b>`;
       const hand = `Bare ${esc(name(1 - g.turn))} skal se skjermen`;
       const tiebreak = g.mode === "tiebreak";
+      const own = mixed(g);
+      // i ordduellen får den på høyest nivå kortere tid per ord
+      const quick = own ? (LEVELS.indexOf(g.levels[0]) > LEVELS.indexOf(g.levels[1]) ? 0 : 1) : -1;
+      const pace = own ? ` ${esc(name(quick))} får litt kortere tid per ord enn ${esc(name(1 - quick))}.` : "";
       const t = {
         adivina: { how: `${b} leser spørsmålet stille og bestemmer svaret sitt. Så leses det høyt, og ${a} får tre forsøk. Gjetter ${a} riktig, får ${a} kortet.`, go: "Vis spørsmålet", foot: hand },
         explica: { how: `${b} forklarer ordet på spansk uten å si det. ${a} har ${WORD_SECS} sekunder på å gjette, og får kortet hvis det er riktig.`, go: "Vis ordet og start klokka", foot: hand },
         mimica: { how: `${b} mimer uten en lyd. ${a} må si ordet eller uttrykket på spansk innen ${WORD_SECS} sekunder, og får kortet hvis det er riktig.`, go: "Vis ordet og start klokka", foot: hand },
         categoria: {
           how: tiebreak
-            ? `Dere står likt etter like mange kort. Vinneren av denne duellen vinner hele spillet. Si et ord i kategorien og trykk på din halvdel.`
-            : `Legg telefonen på bordet mellom dere. Si et ord i kategorien og trykk på din halvdel. Den som nøler for lenge, taper. Duellen er en ekstrarunde, så ${b} kaster igjen etterpå.`,
+            ? `Dere står likt etter like mange kort. Vinneren av denne duellen vinner hele spillet. Si et ord i kategorien og trykk på din halvdel.${pace}`
+            : `Legg telefonen på bordet mellom dere. Si et ord i kategorien og trykk på din halvdel. Den som nøler for lenge, taper.${pace} Duellen er en ekstrarunde, så ${b} kaster igjen etterpå.`,
           go: "Til duellen", foot: `${esc(name(0))} sitter nederst, ${esc(name(1))} øverst`,
+        },
+        traduce: { how: `${b} leser glosene høyt på norsk, og ${a} svarer på spansk. Med ${SPRINT_GOAL} riktige på ${WORD_SECS} sekunder får ${a} kortet.`, go: "Vis første glose og start klokka", foot: hand },
+        error: {
+          how: own
+            ? `Legg telefonen på bordet mellom dere. Dere får hver deres setning med én feil. Den som først trykker på ordet som er feil i sin setning, får kortet. Det er en ekstrarunde, så ${b} kaster igjen etterpå.`
+            : `Legg telefonen på bordet mellom dere. Setningen har én feil. Den som først trykker på ordet som er feil, får kortet. Det er en ekstrarunde, så ${b} kaster igjen etterpå.`,
+          go: "Til setningen", foot: `${esc(name(0))} sitter nederst, ${esc(name(1))} øverst`,
         },
         reto: { how: `${a} får en liten utfordring, og får kortet hvis den klares. ${b} er dommer.`, go: "Vis utfordringen", foot: "Begge kan se på skjermen" },
       }[g.cat];
@@ -632,7 +756,7 @@
         <div class="j-center">
           <div class="j-bigicon">${CATS[g.cat].icon}</div>
           <h2 class="j-cat-name" lang="es">${CATS[g.cat].name}</h2>
-          <div class="j-cat-no">${tiebreak ? "Avgjørende duell" : CATS[g.cat].no}</div>
+          <div class="j-cat-no">${tiebreak ? "Avgjørende duell" : CATS[g.cat].no}${own && !isDuel(g.cat) ? " · " + g.levels[g.turn] : ""}</div>
           <p class="j-how">${t.how}</p>
         </div>
         <button class="j-btn light" id="j-go">${t.go}</button>
@@ -693,6 +817,14 @@
           `<button class="j-btn ghost" data-ok="0">Ikke helt</button><button class="j-btn light" data-ok="1">Klarte det</button>`);
       }
 
+      if (g.cat === "traduce") {
+        return cardShell(g, mmss(WORD_SECS * 1000),
+          `<div class="j-panel j-sprint" id="j-sprint">${sprintHTML(c)}</div>
+           <div class="j-sprint-dots" id="j-sprint-dots" role="img" aria-label="0 av ${SPRINT_GOAL} riktige">${"<i></i>".repeat(SPRINT_GOAL)}</div>`,
+          `Les det norske høyt. ${esc(name(g.turn))} svarer på spansk.`,
+          `<button class="j-btn ghost" id="j-wrong">Feil</button><button class="j-btn light" id="j-right">Riktig</button>`);
+      }
+
       const mime = g.cat === "mimica";
       return cardShell(g, mmss(WORD_SECS * 1000),
         `<button class="j-panel j-word" id="j-word" aria-label="Skjul eller vis ordet">${wordHTML(c)}</button>`,
@@ -709,6 +841,10 @@
         ? `<span class="j-taboo">Ikke si: <i lang="es">${c[2].map(esc).join(" · ")}</i></span>`
         : "";
       return `<span class="j-word-es" lang="es">${esc(c[0])}</span><span class="j-word-no">${esc(c[1])}</span>${taboo}<span class="j-word-hidden">Ordet er skjult. Trykk for å se det.</span>`;
+    }
+
+    function sprintHTML(c) {
+      return `<span class="j-sprint-no">${esc(c[1])}</span><span class="j-sprint-label">Fasit</span><span class="j-sprint-es" lang="es">${esc(c[0])}</span>`;
     }
 
     function bindAdivina(g, el) {
@@ -754,7 +890,7 @@
 
       $("#j-pass", el).addEventListener("click", () => {
         logWord(g, false);
-        g.card = draw(g.level, g.cat);
+        g.card = draw(g.levels[g.turn], g.cat);
         save();
         word.classList.remove("hidden-word");
         word.innerHTML = wordHTML(cardOf(g));
@@ -815,17 +951,194 @@
       );
     }
 
+    /* Traduce: glosesprint. Kasteren leser norsk og ser fasiten, den andre
+       svarer på spansk. Nok riktige før klokka går ut gir kortet. */
+    function bindSprint(g, el) {
+      const panel = $("#j-sprint", el);
+      const dotsEl = $("#j-sprint-dots", el);
+      const dots = $$("i", dotsEl);
+      const startedAt = performance.now();
+      let right = 0;
+      let lockUntil = 0;
+
+      const answer = (ok) => {
+        const now = performance.now();
+        // et dobbelttrykk skal ikke dømme en glose ingen har sett
+        if (now < lockUntil) return;
+        lockUntil = now + 400;
+        logWord(g, ok);
+        if (ok) {
+          dots[right].classList.add("on");
+          right++;
+          dotsEl.setAttribute("aria-label", right + " av " + SPRINT_GOAL + " riktige");
+        }
+        if (right >= SPRINT_GOAL) {
+          const secs = Math.max(1, Math.round((now - startedAt) / 1000));
+          finish({ ok: true, note: `${SPRINT_GOAL} riktige på ${secs} sekunder.` });
+          return;
+        }
+        g.card = draw(g.levels[g.turn], g.cat);
+        save();
+        panel.innerHTML = sprintHTML(cardOf(g));
+        if (ok) { sound.tap(); buzz(15); } else sound.no();
+      };
+
+      $("#j-right", el).addEventListener("click", () => answer(true));
+      $("#j-wrong", el).addEventListener("click", () => answer(false));
+
+      // Glosen som står igjen når tiden går ut, rakk ingen å svare på
+      countdown(el, WORD_SECS, () => {
+        sound.timeout();
+        finish({ ok: false, note: `Tiden gikk ut. ${right} av ${SPRINT_GOAL} riktige.`, quiet: true });
+      });
+    }
+
+    /* Caza el error: telefonen ligger mellom spillerne, og begge ser samme
+       setning. Ett ord er feil. Den som trykker på det først, får kortet.
+       Trykker man på et annet ord, er man ute av runden. */
+
+    function errorTokens(s) {
+      return s.split(" ").map((t) => ({ text: t.replace(/[\[\]]/g, ""), hit: t.includes("[") }));
+    }
+
+    const errorPlain = (s) => s.replace(/[\[\]]/g, "");
+    const errorFixHTML = (s) => esc(s).replace(/\[([^\]]+)\]/g, "<b>$1</b>");
+
+    function errorHTML(g) {
+      const half = (p) => `
+        <div class="j-half j-err active p${p}" data-p="${p}">
+          <div class="j-half-in">
+            <div class="j-half-name">${esc(name(p))}${mixed(g) ? " · " + g.levels[p] : ""}</div>
+            <div class="j-err-body" lang="es"></div>
+            <div class="j-half-status"></div>
+            <div class="j-bar"><i></i></div>
+          </div>
+        </div>`;
+      return `${half(1)}
+        <div class="j-duel-mid">
+          <button class="j-close" aria-label="Sett spillet på pause">${PAUSE_SVG}</button>
+          <span id="j-count">${mmss(ERROR_SECS * 1000)}</span>
+          <span class="j-duel-label" lang="es">${CATS.error.icon}Caza el error</span>
+        </div>
+        ${half(0)}`;
+    }
+
+    function bindError(g, el) {
+      // Med ulike nivå har hver sin setning. Ellers er det samme kort to ganger.
+      const cards = [cardFor(g, 0), cardFor(g, 1)];
+      const tokens = cards.map((c) => errorTokens(c[0]));
+      const halves = [$(".j-half.p0", el), $(".j-half.p1", el)];
+      const bodyOf = (p) => $(".j-err-body", halves[p]);
+      const say = (p, text) => { $(".j-half-status", halves[p]).textContent = text; };
+      const total = ERROR_SECS * 1000;
+      const out = [false, false];
+      let live = false;
+      let over = false;
+      let deadline = 0;
+      let lastSec = -1;
+
+      const end = (winner, timedOut) => {
+        over = true;
+        live = false;
+        stopClock();
+        // Pause nå ville kastet resultatet, så knappen sperres til poenget er delt ut
+        $$(".j-close", el).forEach((b) => { b.disabled = true; });
+        if (winner !== null) { sound.land(); buzz(40); }
+        else if (timedOut) sound.timeout();
+        else sound.miss();
+        halves.forEach((h, p) => {
+          h.classList.toggle("active", p === winner);
+          h.classList.toggle("out", p !== winner);
+          h.classList.add("done");
+          bodyOf(p).innerHTML = `<p class="j-err-right">${errorFixHTML(cards[p][1])}</p><p class="j-err-why" lang="no">${esc(cards[p][2])}</p>`;
+          say(p, winner === p ? "¡Punto! Du fant feilen"
+            : winner !== null ? name(winner) + " fant feilen"
+            : timedOut ? "¡Tiempo! Ingen fant feilen"
+            : "Ingen fant feilen");
+        });
+        const count = $("#j-count", el);
+        count.outerHTML = `<button class="j-duel-next" id="j-err-next">Videre</button>`;
+        const readyAt = performance.now() + 600; // fingrene er fortsatt på skjermen
+        $("#j-err-next", el).addEventListener("click", () => {
+          if (performance.now() < readyAt) return;
+          finish({
+            winner: winner,
+            note: winner !== null ? "" : (timedOut ? "Tiden gikk ut." : "Begge trykket på feil ord."),
+            quiet: true,
+          });
+        });
+      };
+
+      const press = (p, i, e) => {
+        if (e) e.preventDefault();
+        if (!live || out[p]) return;
+        if (tokens[p][i].hit) return end(p, false);
+        out[p] = true;
+        halves[p].classList.remove("active");
+        halves[p].classList.add("out");
+        $$(".j-chip", halves[p]).forEach((b, k) => {
+          b.disabled = true;
+          if (k === i) b.classList.add("wrong");
+        });
+        say(p, "Feil ord. Du er ute av runden.");
+        sound.no();
+        buzz(60);
+        if (out[0] && out[1]) later(() => end(null, false), 900);
+      };
+
+      const tick = () => {
+        const left = deadline - performance.now();
+        const scale = "scaleX(" + Math.max(0, left / total).toFixed(3) + ")";
+        halves.forEach((h) => { $(".j-bar i", h).style.transform = scale; });
+        $("#j-count", el).textContent = mmss(left);
+        const sec = Math.ceil(left / 1000);
+        if (sec !== lastSec) {
+          lastSec = sec;
+          if (sec <= 3 && sec > 0) sound.warn();
+        }
+        if (left <= 0 && !over) end(null, true);
+      };
+
+      const go = () => {
+        halves.forEach((h, p) => {
+          bodyOf(p).innerHTML = `<div class="j-chips">${tokens[p].map((t, i) => `<button class="j-chip" data-i="${i}">${esc(t.text)}</button>`).join("")}</div>`;
+          say(p, "Trykk på ordet som er feil");
+          $$(".j-chip", h).forEach((b, i) => {
+            b.addEventListener("pointerdown", (e) => press(p, i, e));
+            b.addEventListener("keydown", (e) => {
+              if (e.key === "Enter" || e.key === " ") press(p, i, e);
+            });
+          });
+        });
+        live = true;
+        deadline = performance.now() + total;
+        sound.land();
+        startClock(tick);
+      };
+
+      // Nedtelling før setningen vises, så begge starter likt
+      let n = 3;
+      const step = () => {
+        if (n === 0) return go();
+        halves.forEach((h, p) => { bodyOf(p).innerHTML = `<span class="j-err-count">${n}</span>`; });
+        sound.tick();
+        n--;
+        later(step, 700);
+      };
+      halves.forEach((h, p) => say(p, "Ett ord i setningen er feil"));
+      step();
+    }
+
     /* Categoría: telefonen ligger mellom spillerne. Hver har sin halvdel,
        og klokka går bare hos den som har ordet. */
 
     function duelHTML(g) {
-      const c = cardOf(g);
       const half = (p) => `
         <div class="j-half p${p}" data-p="${p}" role="button" tabindex="0" aria-label="${esc(name(p))} sin halvdel">
           <div class="j-half-in">
             <div class="j-half-name">${esc(name(p))}</div>
-            <div class="j-half-cat" lang="es">${esc(c[0])}</div>
-            <div class="j-half-no">${esc(c[1])}</div>
+            <div class="j-half-cat" lang="es">${esc(cardFor(g, p)[0])}</div>
+            <div class="j-half-no">${esc(cardFor(g, p)[1])}</div>
             <div class="j-half-status"></div>
             <div class="j-bar"><i></i></div>
           </div>
@@ -840,7 +1153,8 @@
     }
 
     function bindDuel(g, el) {
-      const base = DUEL_SECS[g.level] || DUEL_SECS.B1;
+      // tiden per ord følger nivået til den som har ordet
+      const base = (p) => DUEL_SECS[g.levels[p]] || DUEL_SECS.B1;
       const halves = [$(".j-half.p0", el), $(".j-half.p1", el)];
       const countEl = $("#j-count", el);
       let active = (g.turn + (g.duels || 0)) % 2; // annenhver duell starter den andre
@@ -869,7 +1183,7 @@
 
       // Klokka går litt fortere for hvert ord, så duellen alltid får en vinner
       const arm = () => {
-        total = Math.max(DUEL_MIN, base - count * 0.25) * 1000;
+        total = Math.max(DUEL_MIN, base(active) - count * 0.25) * 1000;
         deadline = performance.now() + total;
         lastSec = -1;
       };
@@ -953,17 +1267,20 @@
       const g = game();
       if (!g || g.phase !== "play") return;
       stopAll();
-      const duel = g.cat === "categoria";
+      const duel = isDuel(g.cat);
       const who = duel ? res.winner : (res.ok ? g.turn : null);
-      const c = cardOf(g);
+      // I en ekstrarunde med hver sitt kort vises vinnerens kort etterpå. Fant
+      // ingen feilen, har begge alt sett sin egen fasit, og ingenting vises.
+      const c = cardFor(g, duel && who !== null ? who : g.turn);
+      const bare = g.cat === "error" && who === null && mixed(g);
       if (who !== null) g.scores[who]++;
       if (duel) g.duels = (g.duels || 0) + 1;
       else g.turns[g.turn]++;
       g.last = {
         who: who,
         duel: duel,
-        es: g.cat === "reto" ? c.t : c[0],
-        no: g.cat === "reto" ? "" : c[1],
+        es: bare ? "" : g.cat === "reto" ? c.t : g.cat === "error" ? errorPlain(c[1]) : c[0],
+        no: g.cat === "reto" ? "" : g.cat === "error" ? c[2] : c[1],
         note: res.note || "",
       };
       touchStreak(); // et spilt kort teller som en dag i rekka
@@ -1000,7 +1317,7 @@
           <div class="j-bigicon">${CATS[g.cat].icon}</div>
           <h2 class="j-cat-name" lang="es">${scored ? "¡Punto!" : "¡Casi!"}</h2>
           <p class="j-how">${scored ? `<b>${esc(name(l.who))}</b> får kortet.` : "Ingen får kortet denne gangen."} ${esc(l.note)}</p>
-          <div class="j-recap"><span lang="es">${esc(l.es)}</span>${l.no ? `<small>${esc(l.no)}</small>` : ""}</div>
+          ${l.es ? `<div class="j-recap"><span lang="es">${esc(l.es)}</span>${l.no ? `<small>${esc(l.no)}</small>` : ""}</div>` : ""}
           ${pips(g)}
           ${g.next === "last" ? `<p class="j-fair">${esc(name(nextTurn(g)))} har ett kort til gode, så spillet er ikke avgjort.</p>` : ""}
           ${g.next === "tiebreak" ? `<p class="j-fair">Dere står likt etter like mange kort. En duell avgjør.</p>` : ""}

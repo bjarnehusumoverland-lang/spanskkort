@@ -2,7 +2,10 @@
    adivina, explica, mimica, categoria: [spansk, norsk]
    explica kan ha et tredje felt med forbudte ord: ["la maleta", "kofferten", ["viajar", "ropa"]]
    reto: { t: overskrift, es: spansk tekst (valgfri), d: hva man skal gjøre, s: sekunder (valgfri),
-           a: fasit (valgfri, men alle «Conjuga»-kort skal ha en) } */
+           a: fasit (valgfri, men alle «Conjuga»-kort skal ha en) }
+   error: [setning med feil, riktig setning, forklaring på norsk]. Ordet som er feil står i
+           [klammer], ett ord per klamme. Står flere ord i klammer, teller et trykk på hvilket
+           som helst av dem. I den riktige setningen står rettelsen i klammer. */
 self.JUEGO = self.JUEGO || {};
 self.JUEGO.B1 = {
 
@@ -228,6 +231,50 @@ reto: [
 {t:"El abecedario", d:"Si det spanske alfabetet fra a til z. Husk ñ!", s:30, a:"a · be · ce · de · e · efe · ge · hache · i · jota · ka · ele · eme · ene · eñe · o · pe · cu · erre · ese · te · u · uve · uve doble · equis · ye · zeta"},
 {t:"Preséntate", d:"Presenter deg som om dere møttes for første gang: navn, alder, jobb og en hobby.", s:30},
 {t:"Contrarios", es:"grande · caro · temprano · fácil · lleno", d:"Si det motsatte av hvert ord.", s:20, a:"pequeño · barato · tarde · difícil · vacío"},
+],
+
+/* ── Caza el error: trykk på ordet som er feil ── */
+error: [
+["Mi hermano [es] cansado hoy.", "Mi hermano [está] cansado hoy.", "Tilstander som går over, tar estar."],
+["[Estoy] profesor en un instituto.", "[Soy] profesor en un instituto.", "Yrke tar ser."],
+["¿Dónde [es] el baño?", "¿Dónde [está] el baño?", "Hvor noe ligger, tar estar."],
+["Tengo treinta años [viejo].", "Tengo treinta años.", "Alder sies med tener, uten «viejo»."],
+["Me [gusta] los perros.", "Me [gustan] los perros.", "Verbet retter seg etter det man liker: los perros."],
+["[Soy] calor, abre la ventana.", "[Tengo] calor, abre la ventana.", "Varm, kald, sulten og tørst sies med tener."],
+["No es [una] problema.", "No es [un] problema.", "Problema er hankjønn, selv om det slutter på -a."],
+["Me duele [el] mano.", "Me duele [la] mano.", "Mano er hunkjønn, selv om det slutter på -o."],
+["Hoy es [una] día muy bonito.", "Hoy es [un] día muy bonito.", "Día er hankjønn, selv om det slutter på -a."],
+["Ella es [mucho] simpática.", "Ella es [muy] simpática.", "Muy står foran adjektiv. Mucho står foran substantiv."],
+["Mi madre cocina muy [bueno].", "Mi madre cocina muy [bien].", "Bien beskriver verbet. Bueno beskriver et substantiv."],
+["En mi calle [está] un supermercado.", "En mi calle [hay] un supermercado.", "Hay sier at noe finnes. Estar brukes om noe bestemt."],
+["Yo no [sabo] la respuesta.", "Yo no [sé] la respuesta.", "Saber er uregelrett i første person: sé."],
+["Ayer [hació] mucho frío.", "Ayer [hizo] mucho frío.", "Hacer er uregelrett i fortid: hizo."],
+["Ayer [poní] la mesa.", "Ayer [puse] la mesa.", "Poner er uregelrett i fortid: puse."],
+["El año pasado [voy] a México.", "El año pasado [fui] a México.", "El año pasado krever fortid: fui."],
+["Nos vemos [en] lunes.", "Nos vemos [el] lunes.", "Ukedager tar artikkel, ikke en."],
+["¿Me trae [un] otro café, por favor?", "¿Me trae otro café, por favor?", "Otro står uten un."],
+["La gente [son] muy amable aquí.", "La gente [es] muy amable aquí.", "La gente er entall på spansk."],
+["[Soy] de acuerdo contigo.", "[Estoy] de acuerdo contigo.", "Det heter estar de acuerdo."],
+["Voy [a] [el] trabajo en bicicleta.", "Voy [al] trabajo en bicicleta.", "A + el blir al."],
+["Busco [para] mis llaves.", "Busco mis llaves.", "Buscar betyr «lete etter». Preposisjonen ligger i verbet."],
+["Escucho [a] música en el tren.", "Escucho música en el tren.", "Escuchar tar ingen preposisjon foran ting."],
+["Quiero [a] aprender español.", "Quiero aprender español.", "Etter querer kommer infinitiven med en gang."],
+["Mis padres [vive] en Bergen.", "Mis padres [viven] en Bergen.", "Mis padres er flertall: viven."],
+["Las casas [blancos] son bonitas.", "Las casas [blancas] son bonitas.", "Adjektivet bøyes etter substantivet: casas er hunkjønn."],
+["Hoy [es] mucho calor.", "Hoy [hace] mucho calor.", "Været sies med hacer."],
+["Son [los] tres y media.", "Son [las] tres y media.", "Klokkeslett står i hunkjønn: las tres."],
+["Gracias [para] tu ayuda.", "Gracias [por] tu ayuda.", "Man takker por noe."],
+["Estudio español [por] hablar con mi nieta.", "Estudio español [para] hablar con mi nieta.", "Formål tar para."],
+["¿[Qué] es tu color favorito?", "¿[Cuál] es tu color favorito?", "Foran es spør man med cuál når man velger blant flere."],
+["Ella [sabe] a mi hermano.", "Ella [conoce] a mi hermano.", "Å kjenne en person er conocer."],
+["No [puedo] nadar, nunca aprendí.", "No [sé] nadar, nunca aprendí.", "Ferdigheter man har lært, tar saber."],
+["Estoy muy [embarazado] por mi error.", "Estoy muy [avergonzado] por mi error.", "Embarazada betyr gravid. Flau er avergonzado."],
+["Cuando era niño, [jugué] al fútbol todos los días.", "Cuando era niño, [jugaba] al fútbol todos los días.", "Vaner i fortid tar imperfecto."],
+["Ella es más alta [de] yo.", "Ella es más alta [que] yo.", "Sammenligning tar que."],
+["[Juego] el piano desde niño.", "[Toco] el piano desde niño.", "Instrumenter spilles med tocar."],
+["Voy a casa [en] pie.", "Voy a casa [a] pie.", "Til fots heter a pie."],
+["Me levanto a las siete [en] la mañana.", "Me levanto a las siete [de] la mañana.", "Med klokkeslett heter det de la mañana."],
+["No conozco a [alguien] aquí.", "No conozco a [nadie] aquí.", "Etter no brukes nadie."],
 ],
 
 };

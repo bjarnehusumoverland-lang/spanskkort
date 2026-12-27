@@ -1,5 +1,5 @@
 /* Sobremesas · service worker */
-const VERSION = "sobremesas-v34";
+const VERSION = "sobremesas-v35";
 const SHELL = [
   "./",
   "index.html",

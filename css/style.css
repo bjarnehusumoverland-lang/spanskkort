@@ -992,11 +992,15 @@ body.navidad .stack { margin-top: 118px; }
 .j-cat-mimica    { --cat: #2B5D66; --cat-deep: #1D444C; }
 .j-cat-categoria { --cat: #6B4260; --cat-deep: #50304A; }
 .j-cat-reto      { --cat: #5E7B4A; --cat-deep: #465E36; }
+.j-cat-traduce   { --cat: #3F5F94; --cat-deep: #2C4570; }
+.j-cat-error     { --cat: #A8405F; --cat-deep: #7F2E47; }
 .j-cat-elige     { --cat: #F6C560; --cat-deep: #B98718; --cat-on: #192433; }
 
 .panel .btn-next { display: block; width: 100%; margin-top: 16px; }
 
-.j-names { display: grid; gap: 8px; }
+.j-names { display: grid; gap: 14px; }
+.j-seat { display: grid; gap: 6px; }
+.j-levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 
 .j-name {
   display: flex;
@@ -1398,6 +1402,17 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
   transition: transform 0.12s ease;
 }
 
+/* Med mange kategorier står valgene i to kolonner, så alle får plass uten
+   å rulle. Blir det ett til overs, tar det siste hele bredden. */
+@media (min-width: 360px) {
+  .j-choices.many { grid-template-columns: 1fr 1fr; align-self: stretch; }
+  .j-choices.many .j-choice { gap: 10px; padding: 11px 12px; min-width: 0; }
+  .j-choices.many .j-choice:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .j-choices.many .j-choice svg { width: 24px; height: 24px; }
+  .j-choices.many .j-choice b { font-size: 17px; line-height: 1.15; }
+  .j-choices.many .j-choice span { min-width: 0; overflow-wrap: anywhere; }
+}
+
 .j-choice:active { transform: scale(0.98); }
 .j-choice svg { width: 28px; height: 28px; flex-shrink: 0; }
 
@@ -1767,6 +1782,128 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
 .j-duel-label { display: flex; align-items: center; gap: 5px; }
 .j-duel-label svg { width: 16px; height: 16px; }
 
+/* Traduce: glosesprint. Norsk øverst, fasiten under. */
+
+.j-sprint-no {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(28px, 8vw, 38px);
+  line-height: 1.2;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.j-sprint-label {
+  width: 100%;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--cat);
+}
+
+.j-sprint-es {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(22px, 6.2vw, 28px);
+  line-height: 1.25;
+  color: var(--cat-deep);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.j-sprint-dots { display: flex; justify-content: center; gap: 10px; }
+
+.j-sprint-dots i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 253, 248, 0.75);
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.j-sprint-dots i.on { background: #FFFDF8; border-color: #FFFDF8; transform: scale(1.15); }
+
+/* Caza el error: begge ser setningen og trykker på ordet som er feil */
+
+.j-err { cursor: default; }
+.j-err .j-half-in { pointer-events: auto; }
+.j-err.out { background: #1C2838; color: rgba(247, 242, 233, 0.6); }
+.j-err.done.out { color: rgba(247, 242, 233, 0.85); }
+.j-err.done .j-bar { visibility: hidden; }
+
+.j-err-body {
+  min-height: 118px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.j-err-count {
+  font-family: var(--font-display);
+  font-size: 72px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.j-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+
+.j-chip {
+  appearance: none;
+  border: none;
+  background: #FFFDF8;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: clamp(18px, 5.2vw, 22px);
+  font-weight: 500;
+  line-height: 1.2;
+  padding: 9px 11px;
+  border-radius: 12px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.j-chip:active { transform: scale(0.96); }
+.j-err.out .j-chip { opacity: 0.35; box-shadow: none; cursor: default; }
+.j-err.out .j-chip.wrong { opacity: 1; background: #7A2E22; color: #FFFDF8; text-decoration: line-through; }
+
+.j-err-right {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(21px, 6vw, 27px);
+  line-height: 1.25;
+  margin: 0;
+  color: #FFFDF8;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.j-err-right b { color: #F6C560; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.j-err-why { font-size: 14px; line-height: 1.45; margin: 0; text-wrap: balance; }
+
+.j-duel-next {
+  appearance: none;
+  border: none;
+  background: #F6C560;
+  color: #192433;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 700;
+  padding: 9px 28px;
+  border-radius: 100px;
+  cursor: pointer;
+}
+
 /* Får ikke oversettelsen plass ved siden av det spanske, går den ned på
    sin egen linje. Da brytes ingen ord midt i, og ingenting stikker ut. */
 .j-words .vocab-row { flex-wrap: wrap; column-gap: 14px; row-gap: 0; }
@@ -1816,12 +1953,12 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
   animation: nytt-up 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.nytt-icons { display: flex; justify-content: center; gap: 8px; margin-bottom: 18px; }
+.nytt-icons { display: flex; justify-content: center; gap: 6px; margin-bottom: 18px; }
 
 .nytt-icons span {
-  width: 46px;
-  height: 46px;
-  border-radius: 15px;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
   display: grid;
   place-items: center;
   background: var(--cat);
@@ -1836,8 +1973,10 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
 .nytt-icons span:nth-child(3) { animation-delay: 0.34s; }
 .nytt-icons span:nth-child(4) { animation-delay: 0.41s; }
 .nytt-icons span:nth-child(5) { animation-delay: 0.48s; }
+.nytt-icons span:nth-child(6) { animation-delay: 0.55s; }
+.nytt-icons span:nth-child(7) { animation-delay: 0.62s; }
 
-.nytt-icons svg { width: 24px; height: 24px; }
+.nytt-icons svg { width: 20px; height: 20px; }
 
 .nytt-tag {
   font-size: 11.5px;

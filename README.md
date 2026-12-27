@@ -26,29 +26,46 @@ turen kaster terningen, og terningen bestemmer kategori:
 - **Adivina** – les spørsmålet stille, bestem svaret ditt, les det høyt. Den andre gjetter.
 - **Explica** – forklar ordet på spansk uten å si det. 60 sekunder.
 - **Mímica** – mim. Den andre må si ordet på spansk. 60 sekunder.
+- **Traduce** – glosesprint. Den som kastet, leser glosene høyt på norsk og ser fasiten.
+  Den andre svarer på spansk. Fem riktige på 60 sekunder gir kortet. Glosene er de samme
+  som står på samtalekortene på nivået, og kortene dere alt har vært gjennom, kommer først.
 - **Categoría** – ordduell. Telefonen ligger mellom spillerne med én halvdel til hver.
   Si et ord og trykk på din halvdel. Klokka går litt fortere for hvert ord, og den som
   nøler for lenge, taper.
+- **Caza el error** – finn feilen. Telefonen ligger mellom spillerne, og begge ser samme
+  setning med én feil. Etter en kort nedtelling gjelder det å trykke på ordet som er feil.
+  Trykker man på et annet ord, er man ute av runden. Etterpå vises den riktige setningen og
+  en kort forklaring på begge halvdeler. Runden varer i 30 sekunder.
 - **Reto** – tungekrøll og små språkutfordringer. Den andre er dommer. Kort med ett riktig
   svar, som verbbøyninger, viser fasiten når dommeren har svart, før poenget deles ut.
 - **Tú eliges** – velg kategori selv.
 
 Den som kaster terningen, holder telefonen og viser kortet. Den andre kan vinne det: ved å
-gjette riktig i Adivina, Explica og Mímica, eller ved å klare utfordringen i Reto. Skjermen
+gjette riktig i Adivina, Explica og Mímica, ved å svare riktig i Traduce, eller ved å klare
+utfordringen i Reto. Skjermen
 sier bare hvem som kaster, og kortet sier hvem som kan vinne. Hver spiller kaster to ganger
-på rad (A B B A A B B …), så telefonen bare bytter hender annenhver gang. Duellen er en
-ekstrarunde som begge kan vinne. Først til 3, 5 eller 10 kort vinner, men ingen vinner før
+på rad (A B B A A B B …), så telefonen bare bytter hender annenhver gang. Categoría og
+Caza el error er ekstrarunder som begge kan vinne, og de bruker ikke opp turen. Først til 3, 5 eller 10 kort vinner, men ingen vinner før
 begge har hatt like mange kort å vinne: når den ene når målet og den andre har ett til gode,
 får den andre en siste sjanse. Står det likt etterpå, avgjør en duell. Hver side av terningen
 kan slås av og på i fanen, så terningen bare veksler mellom kategoriene dere vil ha med.
-Et avbrutt spill kan fortsettes senere, og ord dere ikke rakk i Explica og Mímica samles
+Et avbrutt spill kan fortsettes senere, og ord dere bommet på i Explica, Mímica og Traduce samles
 under «Ord å øve på».
+
+Spillerne kan ha hvert sitt nivå, som velges under navnet før spillet starter. Kortene en
+spiller kan vinne, trekkes alltid på spillerens eget nivå: har Mamá B2 og Papá B1, får Mamá
+B2-kort og Papá B1-kort. I Caza el error får hver sin setning på eget nivå.
+Ordduellen har alltid én felles kategori, hentet fra det laveste av de to nivåene, så begge
+kan være med. Der ligger forskjellen i tiden: den på høyest nivå får kortere tid per ord.
+Har begge samme nivå, deler de kort i ekstrarundene som før. Uten eget valg følger en
+spiller nivået fra Kort-fanen.
 
 Alle får en melding om at Spill er nytt, også nye brukere etter velkomstskjermen. Den må
 lukkes med en av knappene, og knappene virker ikke de første to sekundene, så den ikke
 forsvinner ulest. Når den er lukket, kommer den aldri igjen.
 
-Spillkortene ligger i `js/data/juego-{b1,b2,c1,c2}.js`, 204 kort per nivå. Nivåene skiller
+Spillkortene ligger i `js/data/juego-{b1,b2,c1,c2}.js`, 244 kort per nivå. Traduce har ingen
+egne kort, men henter glosene fra samtalekortene i `js/data/{b1,b2,c1,c2}.js`. Nivåene skiller
 seg slik: på B1 og B2 er Mímica handlinger, og Explica har ingen forbudte ord. På C1 har
 Explica to forbudte ord per kort, og Mímica er faste uttrykk som mimes bokstavelig. På C2
 har Explica tre forbudte ord, og Mímica er ordtak og sjeldnere uttrykk. Duellen gir 8, 7,
@@ -155,7 +172,7 @@ app.html              – appskall
 css/style.css         – design (Fraunces + Inter, varm papir-palett)
 js/app.js             – logikk for kort, varsler, ics og tilstand
 js/spill.js           – spillmodusen (Spill-fanen)
-js/data/juego-*.js    – spillkort, 4 × 204
+js/data/juego-*.js    – spillkort, 4 × 244
 js/varsler.js         – varseltekstene
 js/push-config.js     – adresse og offentlig nøkkel for push-tjenesten
 js/data/{b1,b2,c1,c2}.js – 4 × 100 kort
