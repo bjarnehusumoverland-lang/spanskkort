@@ -1102,6 +1102,10 @@ body.navidad .stack { margin-top: 118px; }
 }
 
 .j-resume .desc { text-align: center; margin-bottom: 0; }
+.j-resume-levels { display: grid; gap: 8px; margin: 14px 0 4px; }
+.j-resume-level { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 10px; }
+.j-resume-level > span { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn-danger.armed { background: var(--terracotta-deep); border-color: var(--terracotta-deep); color: #FFFDF8; }
 
 .j-note {
   font-size: 13px;

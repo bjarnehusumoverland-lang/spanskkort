@@ -90,7 +90,7 @@
   const PAUSE_SVG = icon('<path d="M9 6v12M15 6v12"/>');
 
   self.SPILL = function (api) {
-    const { state, save, $, $$, esc, shuffle, toast, touchStreak, rerender, lue } = api;
+    const { state, save, $, $$, esc, shuffle, toast, touchStreak, confirmTap, rerender, lue } = api;
 
     /* ── Tilstand ── */
 
@@ -100,6 +100,11 @@
     );
     const J = () => state.juego;
     const game = () => J().game;
+    // spill startet før hver spiller fikk sitt eget nivå
+    if (J().game && !Array.isArray(J().game.levels)) {
+      const old = DATA[J().game.level] ? J().game.level : "B1";
+      J().game.levels = [old, old];
+    }
     const name = (p) => J().names[p] || DEFAULT_NAMES[p];
     /* To roller per kort. g.turn er den som kan VINNE kortet. Den andre, kasteren,
        holder telefonen: kaster terningen, viser kortet og er dommer. Skjermen
@@ -367,7 +372,15 @@
             <div class="j-resume-score">
               ${avatar(0)}<span>${esc(name(0))}</span><b>${g.scores[0]} – ${g.scores[1]}</b><span>${esc(name(1))}</span>${avatar(1)}
             </div>
-            <p class="desc">Først til ${g.target} kort · ${levelText(g)}</p>
+            <p class="desc">Først til ${g.target} kort</p>
+            <div class="j-resume-levels">
+              ${[0, 1].map((p) => `<div class="j-resume-level">
+                <span>${esc(name(p))}</span>
+                <div class="j-levels" role="group" aria-label="Nivå for ${esc(name(p))}">
+                  ${LEVELS.map((l) => `<button class="day-chip ${g.levels[p] === l ? "on" : ""}" data-plevel="${p}:${l}" aria-pressed="${g.levels[p] === l}">${l}</button>`).join("")}
+                </div>
+              </div>`).join("")}
+            </div>
             <button class="btn-next" id="j-continue">Fortsett spillet →</button>
             <button class="btn-secondary btn-danger" id="j-abandon">Avslutt dette spillet</button>
           </div>`
@@ -429,13 +442,6 @@
       `;
     }
 
-    function levelText(g) {
-      if (!Array.isArray(g.levels)) return "nivå " + g.level;
-      return mixed(g)
-        ? `${esc(name(0))} på ${g.levels[0]}, ${esc(name(1))} på ${g.levels[1]}`
-        : "nivå " + g.levels[0];
-    }
-
     function bindLobby(view) {
       $$(".j-name input", view).forEach((inp) =>
         inp.addEventListener("change", () => {
@@ -453,9 +459,18 @@
       $$("[data-plevel]", view).forEach((b) =>
         b.addEventListener("click", () => {
           const [p, l] = b.dataset.plevel.split(":");
+          const g = game();
+          const playing = g && g.phase !== "won";
           // den andre spilleren beholder nivået som vises nå
-          J().levels = [playerLevel(0), playerLevel(1)];
+          J().levels = playing ? g.levels.slice() : [playerLevel(0), playerLevel(1)];
+          if (J().levels[+p] === l) return;
           J().levels[+p] = l;
+          // Nivået kan byttes midt i et spill. Et kort som alt er trukket, hører
+          // til det gamle nivået, så det trekkes et nytt i samme kategori.
+          if (playing) {
+            g.levels[+p] = l;
+            if (g.phase === "intro" || g.phase === "play") pick(g, g.cat);
+          }
           save();
           rerender();
         })
@@ -507,8 +522,7 @@
       if (cont) cont.addEventListener("click", open);
 
       const abandon = $("#j-abandon", view);
-      if (abandon) abandon.addEventListener("click", () => {
-        if (!confirm("Avslutte spillet? Stillingen går tapt.")) return;
+      if (abandon) confirmTap(abandon, "Trykk en gang til for å avslutte", () => {
         J().game = null;
         save();
         rerender();

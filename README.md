@@ -52,7 +52,9 @@ kan slås av og på i fanen, så terningen bare veksler mellom kategoriene dere 
 Et avbrutt spill kan fortsettes senere, og ord dere bommet på i Explica, Mímica og Traduce samles
 under «Ord å øve på».
 
-Spillerne kan ha hvert sitt nivå, som velges under navnet før spillet starter. Kortene en
+Spillerne kan ha hvert sitt nivå, som velges under navnet før spillet starter. Nivået kan
+også byttes midt i et spill, i panelet «Dere er midt i et spill»: da trekkes neste kort på
+det nye nivået. Kortene en
 spiller kan vinne, trekkes alltid på spillerens eget nivå: har Mamá B2 og Papá B1, får Mamá
 B2-kort og Papá B1-kort. I Caza el error får hver sin setning på eget nivå.
 Ordduellen har alltid én felles kategori, hentet fra det laveste av de to nivåene, så begge

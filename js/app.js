@@ -132,6 +132,33 @@
 
   /* ── Hjelpere ── */
 
+  /* To trykk i stedet for en systemdialog: første trykk spør, andre bekrefter.
+     Knappen går tilbake av seg selv etter fire sekunder. Systemdialogen
+     (confirm) kan flytte på skjermflaten i en installert app, så menyen
+     nederst havner utenfor. */
+  function confirmTap(btn, ask, onYes) {
+    const label = btn.textContent;
+    let askedAt = 0;
+    const rest = () => {
+      btn.textContent = label;
+      btn.classList.remove("armed");
+    };
+    btn.addEventListener("click", () => {
+      const now = performance.now();
+      if (!askedAt || now - askedAt > 4000) {
+        askedAt = now;
+        btn.textContent = ask;
+        btn.classList.add("armed");
+        setTimeout(() => { if (performance.now() - askedAt >= 4000) rest(); }, 4050);
+        return;
+      }
+      if (now - askedAt < 400) return; // et dobbelttrykk er ikke et svar
+      askedAt = 0;
+      rest();
+      onYes();
+    });
+  }
+
   const $ = (sel, el) => (el || document).querySelector(sel);
   const $$ = (sel, el) => Array.from((el || document).querySelectorAll(sel));
 
@@ -961,8 +988,7 @@
     $("#ics-btn", view).addEventListener("click", downloadICS);
     $("#test-notif-btn", view).addEventListener("click", sendTestNotification);
 
-    $("#reset-btn", view).addEventListener("click", () => {
-      if (!confirm("Nullstille fremdriften? Favorittene beholdes.")) return;
+    confirmTap($("#reset-btn", view), "Trykk en gang til for å nullstille", () => {
       state.queues = {};
       state.current = {};
       state.seenCount = {};
@@ -1373,7 +1399,7 @@
 
   const spill = self.SPILL
     ? self.SPILL({
-        state, save, $, $$, esc, shuffle, toast, touchStreak, levelChips,
+        state, save, $, $$, esc, shuffle, toast, touchStreak, confirmTap,
         lue: NAVIDAD ? LUE_SVG : "",
         rerender: () => { if (tab === "spill") renderTab(); },
       })
