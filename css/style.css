@@ -1461,16 +1461,19 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
   50% { transform: scale(1.1); }
 }
 
+/* Kortet er tegnet som et spillkort: en tynn ramme i kategoriens farge, og
+   hjørnemerker med kategori og nivå. Teksten står alene i midten. */
 .j-panel {
   appearance: none;
   border: none;
+  position: relative;
   width: 100%;
   flex: 1 0 auto;
-  min-height: 210px;
-  background: #FFFDF8;
+  min-height: 250px;
+  background: #FFFDF8 radial-gradient(120% 70% at 50% 0%, #FFFFFF 0%, #FFFDF8 50%, #FAF3E4 100%);
   color: var(--ink);
-  border-radius: 22px;
-  padding: 26px 22px;
+  border-radius: 24px;
+  padding: clamp(50px, 8vh, 64px) 28px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1478,14 +1481,50 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
   text-align: center;
   gap: 8px;
   font-family: var(--font-ui);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 14px 34px rgba(0, 0, 0, 0.24);
 }
+
+.j-panel::before {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 1.5px solid rgba(42, 38, 31, 0.1);
+  border: 1.5px solid color-mix(in srgb, var(--cat) 30%, transparent);
+  border-radius: 16px;
+  pointer-events: none;
+}
+
+.j-corner {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  color: var(--cat);
+  pointer-events: none;
+}
+
+.j-corner.tl { top: 21px; left: 22px; }
+.j-corner.br { bottom: 21px; right: 22px; transform: rotate(180deg); }
+.j-corner svg { width: 21px; height: 21px; }
+
+.j-corner i {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+}
+
+/* Liten pynt mellom det spanske og det norske */
+.j-orn { display: flex; align-items: center; gap: 8px; color: var(--cat); opacity: 0.5; margin: 8px 0 2px; }
+.j-orn::before, .j-orn::after { content: ""; width: 26px; height: 1.5px; border-radius: 1px; background: currentColor; }
+.j-orn i { width: 6px; height: 6px; border-radius: 1px; background: currentColor; transform: rotate(45deg); }
 
 .j-q {
   font-family: var(--font-display);
-  font-size: clamp(25px, 6.6vw, 32px);
+  font-size: clamp(26px, 7.2vw, 34px);
   font-weight: 500;
-  line-height: 1.28;
+  line-height: 1.26;
   margin: 0;
   text-wrap: balance;
 }
@@ -1495,13 +1534,15 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
 .j-no-toggle {
   appearance: none;
   background: none;
-  border: none;
+  border: 1.5px solid rgba(42, 38, 31, 0.14);
+  border: 1.5px solid color-mix(in srgb, var(--cat) 35%, transparent);
+  border-radius: 100px;
   font-family: var(--font-ui);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--cat);
-  padding: 10px 14px;
-  margin-top: 4px;
+  color: var(--cat-deep);
+  padding: 7px 16px;
+  margin-top: 6px;
   cursor: pointer;
 }
 
@@ -1529,6 +1570,7 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
   box-shadow: none;
 }
 
+.j-word.hidden-word::before { display: none; }
 .j-word.hidden-word > * { display: none; }
 .j-word.hidden-word > .j-word-hidden { display: block; }
 
@@ -1543,6 +1585,22 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
 }
 
 .j-hint { font-size: 14px; line-height: 1.5; text-align: center; margin: 0; }
+
+/* Hjelpeteksten som korte steg med tall */
+.j-steps { display: grid; gap: 6px; width: fit-content; max-width: 100%; margin: 6px auto 2px; text-align: left; }
+.j-steps > span { display: flex; align-items: flex-start; gap: 10px; }
+
+.j-steps b {
+  flex: 0 0 auto;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: rgba(255, 253, 248, 0.22);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+}
 
 .j-reto-title {
   font-size: 12px;

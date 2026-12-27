@@ -1386,6 +1386,7 @@
     $("#onboard-go").addEventListener("click", () => {
       state.level = chosen;
       state.onboarded = true;
+      paintChrome();
       // Kortet under velkomstskjermen er alt trukket på B1: ikke trekk ett til
       if (typeof state.current[chosen] !== "number") drawCard(chosen, true);
       save();
@@ -1454,6 +1455,17 @@
 
   if (NAVIDAD) document.body.classList.add("navidad");
 
+  /* Statuslinja øverst og stripa nederst på telefonen får fargen sin fra
+     theme-color. Den settes til appens egen bakgrunn, så juleutgavens mørke
+     himmel går helt ut. Velkomsten er lys, og beholder den lyse fargen. */
+  function paintChrome() {
+    const meta = $('meta[name="theme-color"]');
+    if (!meta) return;
+    try {
+      meta.content = getComputedStyle(document.body).backgroundColor;
+    } catch (e) { /* uten farge går det også */ }
+  }
+
   /* Varselet åpner appen på «#daily». Er appen alt åpen, lastes ikke siden på
      nytt, så merket må følges også etter oppstart. Det fjernes når det er
      brukt, slik at neste trykk på et varsel alltid gir en endring. */
@@ -1507,7 +1519,10 @@
   resyncPush();
   if (matchMedia("(display-mode: standalone)").matches || state.notif.on) requestPersistentStorage();
   if (!state.onboarded) showOnboarding();
-  else announceSpill();
+  else {
+    paintChrome();
+    announceSpill();
+  }
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {

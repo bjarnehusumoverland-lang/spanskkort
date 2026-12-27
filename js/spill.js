@@ -540,6 +540,16 @@
 
     let isOpen = false;
 
+    /* Feltene rundt appen på telefonen, statuslinja øverst og stripa nederst,
+       får fargen sin fra theme-color. De følger skjermen, så fargen går helt ut. */
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    function paintChrome(el) {
+      if (!themeMeta) return;
+      try {
+        themeMeta.content = getComputedStyle(el || document.body).backgroundColor;
+      } catch (e) { /* uten farge går det også */ }
+    }
+
     function open() {
       const g = game();
       if (!g) return;
@@ -577,6 +587,7 @@
       isOpen = false;
       keepAwake(false);
       $("#overlay-root").innerHTML = "";
+      paintChrome(null);
       rerender();
     }
 
@@ -609,6 +620,7 @@
       root.innerHTML = `<div class="${cls}" data-phase="${g.phase}">${html}</div>`;
 
       const el = root.firstElementChild;
+      paintChrome(el);
       hush();
       el.addEventListener("click", (e) => {
         if (performance.now() < quietUntil) {
@@ -787,6 +799,15 @@
 
     /* Kortet: Adivina, Explica, Mímica og Reto deler oppsett */
 
+    /* Hjørnemerker som på et spillkort: kategorien og nivået øverst til venstre,
+       og det samme snudd nederst til høyre. */
+    function corners(g) {
+      const mark = `${CATS[g.cat].icon}<i>${g.levels[g.turn]}</i>`;
+      return `<span class="j-corner tl" aria-hidden="true">${mark}</span><span class="j-corner br" aria-hidden="true">${mark}</span>`;
+    }
+
+    const ORNAMENT = '<span class="j-orn" aria-hidden="true"><i></i></span>';
+
     function cardShell(g, clockText, panel, hint, actions) {
       return `${topHTML(g)}
         <div class="j-card">
@@ -809,17 +830,20 @@
         const q = esc(c[0]).replace(/([¿¡])/g, '<span class="inverted">$1</span>');
         return cardShell(g, "",
           `<div class="j-panel">
+             ${corners(g)}
              <p class="j-q" lang="es">${q}</p>
+             ${ORNAMENT}
              <button class="j-no-toggle" id="j-no-toggle" aria-expanded="false">På norsk</button>
              <p class="j-no" id="j-no" hidden>${esc(c[1])}</p>
            </div>`,
-          `1. Bestem svaret ditt i stillhet. 2. Les spørsmålet høyt. 3. ${esc(name(g.turn))} får tre forsøk, på spansk.`,
+          `<span class="j-steps"><span><b>1</b>Bestem svaret ditt i stillhet</span><span><b>2</b>Les spørsmålet høyt</span><span><b>3</b>${esc(name(g.turn))} får tre forsøk, på spansk</span></span>`,
           `<button class="j-btn ghost" data-ok="0">Bommet</button><button class="j-btn light" data-ok="1">Gjettet riktig</button>`);
       }
 
       if (g.cat === "reto") {
         return cardShell(g, c.s ? mmss(c.s * 1000) : "",
           `<div class="j-panel">
+             ${corners(g)}
              <div class="j-reto-title" lang="es">${esc(c.t)}</div>
              ${c.es ? `<p class="j-reto-es${/\S{24,}/.test(c.es) ? " long" : ""}" lang="es">${esc(c.es)}</p>` : ""}
              <p class="j-reto-do">${esc(c.d)}</p>
@@ -853,11 +877,11 @@
       const taboo = Array.isArray(c[2]) && c[2].length
         ? `<span class="j-taboo">Ikke si: <i lang="es">${c[2].map(esc).join(" · ")}</i></span>`
         : "";
-      return `<span class="j-word-es" lang="es">${esc(c[0])}</span><span class="j-word-no">${esc(c[1])}</span>${taboo}<span class="j-word-hidden">Ordet er skjult. Trykk for å se det.</span>`;
+      return `${corners(game())}<span class="j-word-es" lang="es">${esc(c[0])}</span>${ORNAMENT}<span class="j-word-no">${esc(c[1])}</span>${taboo}<span class="j-word-hidden">Ordet er skjult. Trykk for å se det.</span>`;
     }
 
     function sprintHTML(c) {
-      return `<span class="j-sprint-no">${esc(c[1])}</span><span class="j-sprint-label">Fasit</span><span class="j-sprint-es" lang="es">${esc(c[0])}</span>`;
+      return `${corners(game())}<span class="j-sprint-no">${esc(c[1])}</span><span class="j-sprint-label">Fasit</span><span class="j-sprint-es" lang="es">${esc(c[0])}</span>`;
     }
 
     function bindAdivina(g, el) {
