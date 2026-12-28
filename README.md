@@ -14,9 +14,68 @@ Hvert kort har:
 - **Nyttige gloser** med norsk oversettelse
 - **En liten utfordring** – et grammatikkgrep, en lek eller en vri som gjør samtalen bedre
 
-I tillegg: dagens kort (samme for alle hele dagen), favoritter, taletimer (2 min hver),
+I tillegg: favoritter, taletimer (2 min hver),
 «X dager på rad»-teller, og fremdrift per nivå (kortene stokkes, ingen gjentakelser før
 du har vært gjennom alle).
+
+## ¿Sabías que…?
+
+Øverst i **Favoritter** ligger en sammenslått boks. Et trykk åpner dagens korte faktum om
+Spania, på spansk, med knappen «På norsk» for oversettelsen. Alle får det samme hele dagen, og ingen kommer igjen før alle
+har vært vist. Faktaene ligger i `js/data/sabias.js`, rundt 175 stykker. De handler mest
+om Fuengirola og det man når derfra med bil, pluss Benalmádena, Marbella, Puerto Banús,
+San Sebastián, Madrid og Sevilla, og er helst ting som er lite kjent og som man kan gjøre.
+
+Hvert faktum ble kontrollert mot kilder på nett i desember 2026, og alle ble gått gjennom
+på nytt 28. desember 2026 sammen med tekstene til stoppene i Reisen: 98 av 296 ble rettet
+eller byttet ut, og språket ble vasket på spansk og norsk. Åpningstider, stengte
+steder og gratis inngang endrer seg, så lista bør ses over en gang iblant.
+
+## Reisen
+
+Fanen **Reisen** er en biltur gjennom Spania, etter mønster av togreisen i Panikkfri.
+Bilen er tegnet etter Mamá og Papás egen: en oransje Citroën C4.
+Hver dag har ett stopp på en runde gjennom fastlands-Spania, fra Fuengirola og hjem igjen:
+125 stopp, altså fire måneder. Stoppet regnes ut fra datoen (`START` i `js/viaje.js`), så
+to telefoner alltid er enige om dagens sted uten å snakke sammen.
+
+Reisen starter hjemme for alle: før første tur står bilen i Fuengirola, foran blokken i
+Higuerón West (`VIAJE_CASA` i `js/viaje-arte.js`), uansett hvilken dag man begynner. Første spill kjører bilen derfra til dagens sted. 28. desember 2026 er
+det Mijas, og Fuengirola blir selv dagens sted når runden er kjørt.
+
+Et fullført spill kjører bilen til dagens stopp. Seiersskjermen får knappen «Kjør
+videre», bilen kjører inn med de to spillerne i vinduene, de går ut og stiller seg ved
+siden av den, og stedets kort åpner seg. Det er ett sted per dag: et spill til samme dag
+låser ikke opp noe nytt. Ankomsten huskes til den er vist (`pending`), så den går ikke
+tapt om man velger omkamp eller appen lastes på nytt før man har sett bilen kjøre inn.
+
+Under bildet står én setning: første gang hva reisen er, siden hvor langt det er i
+luftlinje til dagens sted, og etter dagens tur at et nytt sted venter i morgen. Knappen under går til spillet
+hele dagen: «Til spillet» før dagens tur, «Spill en runde til» etterpå. Reisen i
+menyen har en prikk så lenge dagens sted venter.
+
+- **Kartet** viser bare stedene man faktisk har kjørt til, i den rekkefølgen man kom dit,
+  som én linje. Dager uten spill synes ikke, så det er ingen hull. To telefoner kan
+  derfor vise litt ulike ruter.
+  Bilen står i navneskiltet til stedet dere er på. Nabosteder ligger oppå hverandre på
+  kartet over hele Spania (hjemme og Mijas er et par piksler fra hverandre), så når bilen
+  står tett på andre steder, viser kartet et nærbilde av dem, med navn på alle. Knappen
+  «Hele Spania» zoomer ut, og et trykk der flere steder ligger tett, zoomer inn igjen.
+  Et trykk på et sted dere har vært, eller på hjemme, kjører bilen tilbake dit: bildet øverst bytter til det stedet, og setningen under sier
+  hvor dere er («Dere er hjemme. I morgen venter et nytt sted.»). Det flytter ikke ruten,
+  og neste dags sted er det samme uansett hvor bilen står.
+- **Bildet øverst** viser det stedet er kjent for bak bilen, slik at man ser hvor man er:
+  Giralda i Sevilla, akvedukten i Segovia, Guggenheim i Bilbao. Hvert av de 125 stoppene
+  har sin egen tegning i `js/viaje-arte.js`.
+- **Stedets kort** har samme tegning som et bilde, en kort tekst på spansk med «På norsk»,
+  og inntil tre fakta fra «¿Sabías que…?» om samme sted.
+- **Stempler i passet**: ett for hver region bilen kommer til.
+- **Bildene fra reisen**: ett fra hvert sted, nyeste først, og til slutt hjemme: blokken i
+  Higuerón West.
+
+Stoppene ligger i `js/data/ruta.js`. Tekstene ble kontrollert mot kilder på nett i desember
+2026, på samme måte som «¿Sabías que…?». De 21 felles motivene (`MOTIVOS` i `js/viaje.js`)
+brukes bare hvis et stopp skulle mangle sin egen tegning.
 
 ## Spill
 
@@ -62,7 +121,11 @@ kan være med. Der ligger forskjellen i tiden: den på høyest nivå får korter
 Har begge samme nivå, deler de kort i ekstrarundene som før. Uten eget valg følger en
 spiller nivået fra Kort-fanen.
 
-Alle får en melding om at Spill er nytt, også nye brukere etter velkomstskjermen. Den må
+Nye brukere får spillet og reisen presentert i én melding rett etter velkomstskjermen
+(«Spill dere gjennom Spania»). De som alt har appen, får «Nytt i appen» med de to siste
+utgavene slått sammen til én stor oppdatering: Reisen, Traduce, Caza el error, eget nivå,
+«¿Sabías que…?» og at dagens kort er tatt ut. Også de som alt har lest om Traduce og
+Caza el error, får hele lista. Den må
 lukkes med en av knappene, og knappene virker ikke de første to sekundene, så den ikke
 forsvinner ulest. Når den er lukket, kommer den aldri igjen. Kommer det noe nytt senere,
 økes `NEWS` i `js/spill.js`: da får de som har lest den forrige meldingen, en ny med bare
@@ -81,8 +144,10 @@ Appen ligger i en hurtigbuffer på telefonen, så den virker uten nett. Hver gan
 endres, må `VERSION` i `sw.js` økes. Da henter telefonen den nye utgaven neste gang appen
 åpnes med nett, og siden lastes på nytt av seg selv etter noen sekunder. Det skjer ikke
 midt i et spill, en taletid eller mens noen skriver: da venter omlastingen til det er
-ledig. Appen ser også etter ny utgave hver gang den kommer fram igjen på skjermen, siden
-en installert app kan ligge åpen i dagevis.
+ledig. Appen ser også etter ny utgave hver gang den kommer fram igjen på skjermen, hver
+halvtime mens den ligger framme, og når nettet kommer tilbake, siden en installert app kan
+ligge åpen i dagevis. I tillegg ser den etter ny utgave i bakgrunnen når dagens varsel
+kommer, slik at oppdateringen alt er hentet neste gang appen åpnes.
 
 ## Kjøre lokalt
 
@@ -108,8 +173,9 @@ appen er lukket, må det sendes utenfra. Derfor finnes det tre veier:
 3. **Kalenderpåminnelse (.ics)** virker på alle telefoner uten noen tjeneste. Knappen
    lager en gjentakende kalenderhendelse med valgt tid og dager.
 
-Hvis et varsel «gikk tapt» (telefonen var av e.l.), viser appen et banner om at dagens
-kort venter neste gang den åpnes.
+Varselet er et puff om å trekke et kort, og åpner Kort-fanen. Appen hadde før et eget
+«dagens kort» som varselet åpnet. Det er tatt ut, men merket `#daily` fra eldre varsler og
+kalenderpåminnelser virker fortsatt, og åpner Kort-fanen.
 
 ### Push-tjenesten
 
@@ -185,10 +251,14 @@ app.html              – appskall
 css/style.css         – design (Fraunces + Inter, varm papir-palett)
 js/app.js             – logikk for kort, varsler, ics og tilstand
 js/spill.js           – spillmodusen (Spill-fanen)
+js/viaje.js           – bilturen (Reisen-fanen): bil, kart, stempler og bilder
+js/viaje-arte.js      – én tegning per stopp av det stedet er kjent for
+js/data/ruta.js       – de 125 stoppene på bilturen
 js/data/juego-*.js    – spillkort, 4 × 244
 js/varsler.js         – varseltekstene
 js/push-config.js     – adresse og offentlig nøkkel for push-tjenesten
 js/data/{b1,b2,c1,c2}.js – 4 × 100 kort
+js/data/sabias.js     – «¿Sabías que…?», korte fakta om Spania, vist i Favoritter
 sw.js                 – offline-cache, mottak av push og visning av varsler
 manifest.webmanifest  – PWA-manifest
 icons/                – appikoner

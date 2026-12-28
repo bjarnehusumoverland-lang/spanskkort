@@ -448,21 +448,48 @@ body {
   margin-top: 14px;
 }
 
-/* ── Dagens ─────────────────────────────── */
+/* «¿Sabías que…?»: dagens faktum om Spania, øverst i Favoritter. Boksen er
+   sammenslått til man trykker på den. */
+.sabias { margin: 6px 0 18px; }
+.sabias-head {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.sabias-head .sabias-place { margin-left: auto; }
+.sabias-chev { flex-shrink: 0; align-self: center; color: var(--terracotta-deep); transition: transform 0.2s ease; }
+.sabias-head[aria-expanded="true"] .sabias-chev { transform: rotate(180deg); }
+#sabias-body { margin-top: 8px; }
 
-.daily-date {
+.sabias-tag {
   font-family: var(--font-display);
   font-style: italic;
-  font-size: 17px;
+  font-weight: 600;
+  font-size: 19px;
   color: var(--terracotta-deep);
-  margin: 14px 2px 2px;
 }
 
-.daily-note {
-  font-size: 13.5px;
+.sabias-place {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 600;
   color: var(--ink-faint);
-  margin: 2px 2px 16px;
+  text-align: right;
 }
+
+.sabias-es { font-size: 16.5px; line-height: 1.55; margin: 0; color: var(--ink); }
+.sabias-no { font-size: 14.5px; line-height: 1.5; margin: 2px 0 0; color: var(--ink-soft); }
 
 /* ── Favoritter ─────────────────────────── */
 
@@ -696,6 +723,20 @@ input[type="time"] {
 
 .tab svg { width: 23px; height: 23px; }
 
+/* Prikken som sier at noe venter i fanen (dagens sted på Reisen) */
+.tab { position: relative; }
+.tab.dot::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: calc(50% + 7px);
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--terracotta);
+  box-shadow: 0 0 0 2px var(--paper, #FDFAF4);
+}
+
 .tab.active { color: var(--terracotta); }
 
 /* ── Toast ──────────────────────────────── */
@@ -818,23 +859,6 @@ input[type="time"] {
 
 .onboard .btn-next { width: 100%; max-width: 420px; flex: none; }
 
-/* ── Banner for ventende kort ───────────── */
-
-.pending-banner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: rgba(94, 123, 74, 0.1);
-  border: 1px solid rgba(94, 123, 74, 0.25);
-  color: var(--olive);
-  font-size: 14px;
-  font-weight: 500;
-  border-radius: 14px;
-  padding: 11px 15px;
-  margin: 4px 0 14px;
-  cursor: pointer;
-}
-
 @media (max-width: 430px) {
   .card-actions { flex-wrap: wrap; }
   .card-actions .btn-next { flex: 1 1 100%; order: 3; }
@@ -948,10 +972,7 @@ body.navidad .level-chip.active {
 }
 
 body.navidad .deck-progress,
-body.navidad .swipe-hint,
-body.navidad .daily-note { color: rgba(247, 242, 233, 0.55); }
-
-body.navidad .daily-date { color: #F6C560; }
+body.navidad .swipe-hint { color: rgba(247, 242, 233, 0.55); }
 
 body.navidad .tabs {
   background: rgba(18, 27, 39, 0.92);
@@ -960,17 +981,12 @@ body.navidad .tabs {
 
 body.navidad .tab { color: rgba(247, 242, 233, 0.5); }
 body.navidad .tab.active { color: #F6C560; }
+body.navidad .tab.dot::after { background: #F6C560; box-shadow: 0 0 0 2px #121B27; }
 
 body.navidad .empty { color: rgba(247, 242, 233, 0.6); }
 body.navidad .empty .big { color: #F7F2E9; }
 
 body.navidad .about { color: rgba(247, 242, 233, 0.45); }
-
-body.navidad .pending-banner {
-  background: rgba(246, 197, 96, 0.1);
-  border-color: rgba(246, 197, 96, 0.3);
-  color: #F6C560;
-}
 
 body.navidad .onboard { background: #F7F2E9; }
 
@@ -2039,6 +2055,7 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
 .nytt-icons span:nth-child(7) { animation-delay: 0.62s; }
 
 .nytt-icons svg { width: 20px; height: 20px; }
+.nytt-icons b { font-family: var(--font-display); font-size: 17px; font-weight: 700; }
 
 .nytt-tag {
   font-size: 11.5px;
@@ -2073,6 +2090,21 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
 
 .nytt .btn-next { display: block; width: 100%; }
 
+/* På en lav skjerm er meldingen høyere enn skjermen. Knappene blir da stående
+   nederst mens lista ruller bak, så de alltid er synlige. */
+@media (max-height: 780px) {
+  .nytt-backdrop { padding-bottom: 0; }
+  .nytt { border-radius: 26px 26px 0 0; }
+  .nytt-actions {
+    position: sticky;
+    bottom: 0;
+    margin: 0 -22px -20px;
+    padding: 12px 22px calc(16px + var(--safe-bottom));
+    background: var(--card);
+    box-shadow: 0 -10px 14px -6px var(--card);
+  }
+}
+
 /* Knappene er bleke til de virker (se READ_MS i spill.js) */
 .nytt .btn-next, .nytt .btn-secondary { transition: opacity 0.35s ease, transform 0.15s ease, background 0.15s ease; }
 .nytt.waiting .btn-next, .nytt.waiting .btn-secondary { opacity: 0.35; }
@@ -2083,4 +2115,282 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
 
 @keyframes nytt-up {
   from { transform: translateY(40px); opacity: 0; }
+}
+
+/* ── Reisen: bilturen gjennom Spania ────── */
+
+/* Bilen og stedet. Alt står i prosent av bildet, så det følger bredden. */
+.v-scene {
+  position: relative;
+  aspect-ratio: 360 / 200;
+  border-radius: 22px;
+  overflow: hidden;
+  margin-top: 6px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+}
+
+.v-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* Stedsskiltet henger oppe til venstre, så stedets severdighet får stå fritt */
+.v-sign {
+  position: absolute;
+  left: 4%;
+  top: 7%;
+  width: 30%;
+  min-height: 15%;
+  display: grid;
+  place-items: center;
+  padding: 3px 5px;
+  background: #FFFDF8;
+  border: 2px solid #5A4A3A;
+  border-radius: 7px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(10.5px, 3.3vw, 15px);
+  line-height: 1.12;
+  color: #2A261F;
+  overflow-wrap: anywhere;
+}
+
+.v-sign.blank span { opacity: 0.45; }
+
+.v-car { position: absolute; left: 3.5%; bottom: 4.45%; width: 49%; aspect-ratio: 250 / 100; }
+.v-car > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/* Mamá og Papá i hvert sitt sidevindu: én bak, én foran. I bilen er hodene
+   litt mindre, så de får plass innenfor vinduet. */
+.v-seat { position: absolute; top: 9.5%; width: 13.6%; aspect-ratio: 1; transition: transform 0.9s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.v-seat.s0 { left: 32%; }
+.v-seat.s1 { left: 48.8%; }
+.v-seat .j-avatar { display: block; width: 100%; height: 100%; z-index: 1; transform: scale(0.78); transition: transform 0.9s ease; }
+.v-seat .j-initial { font-size: clamp(9px, 3vw, 14px); }
+
+/* Kroppen henger under hodet. I bilen synes bare hodet i vinduet. */
+.v-body {
+  position: absolute;
+  left: -15%;
+  top: 84%;
+  width: 130%;
+  height: auto;
+  overflow: visible;
+  opacity: 0;
+  transition: opacity 0.25s ease 0.1s;
+}
+
+/* … og ute ved siden av bilen når den har kommet fram, med føttene på veiskulderen */
+.v-scene.landed .v-seat.s0 { transform: translate(529%, 29%) scale(1.12); }
+.v-scene.landed .v-seat.s1 { transform: translate(551%, 29%) scale(1.12); }
+.v-scene.landed .v-seat .j-avatar { transform: none; }
+.v-scene.landed .v-body { opacity: 1; }
+.v-scene.still .v-seat, .v-scene.still .v-body, .v-scene.still .v-seat .j-avatar { transition: none; }
+
+/* Beina går mens de flytter seg, og etterpå står de og vinker */
+.v-scene.walking .v-leg.l { animation: v-step 0.3s ease-in-out infinite alternate; }
+.v-scene.walking .v-leg.r { animation: v-step 0.3s ease-in-out infinite alternate-reverse; }
+.v-scene.walking .v-arm.l { animation: v-swing 0.3s ease-in-out infinite alternate-reverse; }
+.v-scene.walking .v-arm.r { animation: v-swing 0.3s ease-in-out infinite alternate; }
+.v-scene.landed:not(.walking) .v-fig { animation: v-bob 2.6s ease-in-out infinite; }
+.v-scene.landed:not(.walking) .s0 .v-arm.r { animation: v-wave 4.2s ease-in-out 0.4s infinite; }
+.v-scene.landed:not(.walking) .s1 .v-arm.l { animation: v-wave-l 4.2s ease-in-out 2.5s infinite; }
+.v-scene.landed:not(.walking) .s1 .v-fig { animation-delay: 0.9s; }
+
+@keyframes v-step { from { transform: rotate(-22deg); } to { transform: rotate(22deg); } }
+@keyframes v-swing { from { transform: rotate(-16deg); } to { transform: rotate(16deg); } }
+@keyframes v-bob { 50% { transform: translateY(0.9px); } }
+
+@keyframes v-wave {
+  0%, 52%, 100% { transform: rotate(0deg); }
+  60% { transform: rotate(-150deg); }
+  68% { transform: rotate(-122deg); }
+  76% { transform: rotate(-150deg); }
+  84% { transform: rotate(-122deg); }
+  92% { transform: rotate(-150deg); }
+}
+
+@keyframes v-wave-l {
+  0%, 52%, 100% { transform: rotate(0deg); }
+  60% { transform: rotate(150deg); }
+  68% { transform: rotate(122deg); }
+  76% { transform: rotate(150deg); }
+  84% { transform: rotate(122deg); }
+  92% { transform: rotate(150deg); }
+}
+
+.v-scene.arriving .v-car { animation: v-arrive 2.8s cubic-bezier(0.16, 0.6, 0.3, 1) both; }
+.v-scene.arriving .v-wheel { animation: v-spin 0.56s linear 5; }
+.v-scene.arriving .v-sign span { animation: v-sign 0.5s ease 2.5s both; }
+
+@keyframes v-arrive { from { transform: translateX(-130%); } }
+@keyframes v-spin { to { transform: rotate(360deg); } }
+@keyframes v-sign { from { opacity: 0; } }
+
+.v-status { font-size: 16px; line-height: 1.5; text-align: center; margin: 14px 4px 12px; }
+.v-go { display: block; width: 100%; }
+.v-go + .v-go { margin-top: 10px; }
+body.navidad .v-status, body.navidad .v-print-name { color: #F7F2E9; }
+
+.v-label { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.v-label span + span { letter-spacing: 0; text-transform: none; font-weight: 500; font-size: 13px; }
+
+.v-map-wrap { position: relative; overflow: hidden; border-radius: 18px; box-shadow: 0 1px 3px rgba(60, 48, 30, 0.1); }
+
+/* Fra nærbildet til hele Spania */
+.v-zoom-out {
+  appearance: none;
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  border: 1px solid rgba(122, 78, 61, 0.35);
+  background: #FDFAF4;
+  color: #3A302A;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 100px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(60, 48, 30, 0.18);
+}
+.v-map { display: block; width: 100%; height: auto; }
+.v-dot { cursor: pointer; outline: none; }
+.v-pulse { animation: v-pulse 2.2s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+
+@keyframes v-pulse {
+  0%, 100% { opacity: 0.55; transform: scale(0.8); }
+  50% { opacity: 0.15; transform: scale(1.25); }
+}
+
+/* Stemplene ligger på en side i passet */
+.v-stamps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 8px;
+  padding: 12px;
+  background: #FBF6EA;
+  border-radius: 18px;
+  box-shadow: 0 1px 3px rgba(60, 48, 30, 0.1);
+}
+
+.v-stamp-box { display: block; }
+.v-stamp-box.big { width: 84px; flex-shrink: 0; }
+.v-stamp { display: block; width: 100%; height: auto; }
+
+/* Bildene: små kopier med hvit kant, litt på skrå */
+.v-album { display: flex; gap: 14px; overflow-x: auto; padding: 8px 4px 14px; margin: 0 -4px; scrollbar-width: none; }
+.v-album::-webkit-scrollbar { display: none; }
+
+.v-print-btn {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0;
+  flex: 0 0 auto;
+  width: 112px;
+  text-align: center;
+  font-family: var(--font-ui);
+  color: inherit;
+  cursor: pointer;
+}
+
+.v-print {
+  margin: 0;
+  padding: 6% 6% 0;
+  background: #FFFDF8;
+  border-radius: 3px;
+  box-shadow: 0 2px 10px rgba(41, 31, 24, 0.22);
+  transform: rotate(var(--tilt, 0deg));
+}
+
+.v-print-pic { display: block; overflow: hidden; }
+.v-print-pic svg { display: block; width: 100%; aspect-ratio: 1; }
+
+.v-print figcaption {
+  min-height: 2.5em;
+  display: grid;
+  place-items: center;
+  padding: 4px 2px 5px;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 11px;
+  line-height: 1.15;
+  color: #4A3F37;
+  text-align: center;
+}
+
+.v-print.big figcaption { font-size: 15px; }
+.v-print-name { display: block; margin-top: 9px; font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+
+/* Bildet fremkalles når bilen kommer fram */
+.v-print.developing .v-print-pic svg { animation: v-develop 1.8s ease 0.3s both; }
+@keyframes v-develop { from { filter: brightness(1.7) saturate(0); opacity: 0.15; } }
+
+/* Stedets kort */
+.v-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-y: auto;
+  padding: 16px 14px calc(16px + var(--safe-bottom));
+  background: rgba(10, 15, 24, 0.6);
+  animation: nytt-fade 0.25s ease;
+  transition: opacity 0.2s ease;
+}
+
+.v-sheet-backdrop.closing { opacity: 0; }
+
+.v-sheet {
+  margin-top: auto;
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 440px;
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 26px;
+  padding: 22px 22px 20px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  animation: nytt-up 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.v-sheet-pic { width: 58%; max-width: 210px; margin: 0 auto 16px; }
+
+
+.v-sheet h2 {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 27px;
+  line-height: 1.15;
+  margin: 4px 0 10px;
+  overflow-wrap: anywhere;
+}
+
+.v-es { font-size: 16.5px; line-height: 1.55; margin: 0 0 6px; color: var(--ink); }
+.v-es.small { font-size: 15px; line-height: 1.5; margin-top: 10px; }
+.v-no { font-size: 14.5px; line-height: 1.5; margin: 0 0 8px; color: var(--ink-soft); }
+.v-more { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+
+.v-newstamp {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 4px;
+  padding: 10px 12px;
+  background: #FBF3E4;
+  border: 1px solid #EAD9B8;
+  border-radius: 16px;
+}
+
+.v-newstamp b { display: block; font-family: var(--font-display); font-style: italic; font-size: 19px; }
+.v-newstamp .v-stamp { animation: j-pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) 0.5s backwards; }
+.v-sheet .btn-next { display: block; width: 100%; margin-top: 10px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .v-scene.arriving .v-car, .v-scene.arriving .v-wheel, .v-scene.arriving .v-sign span,
+  .v-print.developing .v-print-pic svg, .v-pulse,
+  .v-scene .v-leg, .v-scene .v-arm, .v-scene .v-fig { animation: none !important; }
+  .v-seat, .v-body { transition: none; }
 }

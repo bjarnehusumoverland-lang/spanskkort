@@ -12,8 +12,6 @@
   };
   const DAY_LABELS = ["M", "T", "O", "T", "F", "L", "S"]; // man–søn
   const DAY_ICS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
-  const MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
-  const DIAS = ["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
 
   /* ── Tilstand ── */
 
@@ -51,6 +49,8 @@
 
   let state = load();
   let tab = "deck";
+  let viaje = null; // bilturen, settes opp etter spillet
+  let renderedDay = ""; // dagen fanen sist ble tegnet
   let notifTimeout = null;
   let timerInterval = null;
   // Taletimeren: når den er ute, og hvilket kort den gjelder. Den overlever
@@ -65,8 +65,6 @@
   // Når appen selv har utløst en knapp på slippet, skal nettleserens
   // eget klikk rett etterpå ikke utløse den én gang til
   let swallowNativeUntil = 0;
-  // Hvilken dag Dagens-fanen sist ble tegnet for
-  let dailyShown = "";
 
   // JSON-kopi i stedet for structuredClone, som mangler på eldre iPhoner
   function clone(x) {
@@ -231,6 +229,8 @@
     state.current[level] = idx;
     state.seenCount[level] = (state.seenCount[level] || 0) + 1;
     touchStreak();
+    // Har dere alt trukket et kort i dag, trengs ikke dagens puff
+    if (!silent) state.notifiedDate = todayStr();
     save();
     if (reshuffled && !silent) {
       toast("Dere har vært gjennom alle " + DECKS[level].length + " kortene – stokker på nytt!");
@@ -312,10 +312,10 @@
     }
   }
 
-  /* Dagens kort er det samme for alle hele dagen. Kortene går i runder: hver
-     runde er en fast, stokket rekkefølge av hele kortstokken. Da kommer alle
-     kort én gang per runde, og det går minst en uke før et kort kommer igjen.
-     (Et tilfeldig tall per dag ga gjentakelser og kort som aldri kom.) */
+  /* Det som er likt for alle en gitt dag («¿Sabías que…?») går i runder: hver
+     runde er en fast, stokket rekkefølge av hele lista. Da kommer alt én gang
+     per runde, og det går minst en uke før noe kommer igjen. (Et tilfeldig
+     tall per dag ga gjentakelser og ting som aldri kom.) */
   function seededOrder(n, seed) {
     let a = seed >>> 0;
     const rnd = () => {
@@ -333,23 +333,71 @@
     return arr;
   }
 
-  function dailyRound(level, round) {
-    const n = DECKS[level].length;
-    const order = seededOrder(n, hashStr(level + "·" + round));
-    // Kortene fra den siste uka i forrige runde skal ikke komme igjen i den
-    // første uka i denne. De flyttes bakover innenfor de to første ukene.
+  /* Rekkefølgen for én runde gjennom n ting, lik for alle som bruker appen.
+     Hver runde stokkes på nytt. */
+  function roundOrder(n, key, round) {
+    const order = seededOrder(n, hashStr(key + "·" + round));
+    // Det som kom den siste uka i forrige runde, skal ikke komme igjen i den
+    // første uka i denne. Det flyttes bakover innenfor de to første ukene.
     // Slutten av runden står dermed urørt, så neste runde kan regne likt.
     const K = Math.min(7, Math.floor(n / 3));
-    const recent = new Set(seededOrder(n, hashStr(level + "·" + (round - 1))).slice(n - K));
+    const recent = new Set(seededOrder(n, hashStr(key + "·" + (round - 1))).slice(n - K));
     const head = order.slice(0, 2 * K);
     return head.filter((c) => !recent.has(c)).concat(head.filter((c) => recent.has(c)), order.slice(2 * K));
   }
 
-  function dailyIndex(level, dateStr) {
-    const n = DECKS[level].length;
-    const [y, m, d] = dateStr.split("-").map(Number);
-    const day = Math.round(Date.UTC(y, m - 1, d) / 86400000); // dager siden 1970, uavhengig av tidssone
-    return dailyRound(level, Math.floor(day / n))[day % n];
+  /* «¿Sabías que…?»: ett kort faktum om Spania per dag, det samme for alle.
+     Ingen kommer igjen før alle har vært vist. */
+  function sabiasToday() {
+    const list = self.SABIAS || [];
+    const n = list.length;
+    if (!n) return null;
+    const [y, m, d] = todayStr().split("-").map(Number);
+    const day = Math.round(Date.UTC(y, m - 1, d) / 86400000);
+    return list[roundOrder(n, "sabias", Math.floor(day / n))[day % n]];
+  }
+
+  function bindSabias(root) {
+    const open = $("#sabias-open", root);
+    if (open) open.addEventListener("click", () => {
+      const body = $("#sabias-body", root);
+      body.hidden = !body.hidden;
+      open.setAttribute("aria-expanded", String(!body.hidden));
+    });
+    const btn = $("#sabias-toggle", root);
+    if (btn) btn.addEventListener("click", () => {
+      const no = $("#sabias-no", root);
+      no.hidden = !no.hidden;
+      btn.setAttribute("aria-expanded", String(!no.hidden));
+    });
+  }
+
+  /* Boksen ligger øverst i Favoritter. Fanen tegnes ikke på nytt når appen
+     kommer fram igjen, så etter et dagsskifte byttes bare boksen ut. */
+  function refreshSabias() {
+    const old = $("#view .sabias");
+    if (!old) return;
+    old.insertAdjacentHTML("afterend", sabiasHTML());
+    old.remove();
+    bindSabias($("#view"));
+  }
+
+  function sabiasHTML() {
+    const f = sabiasToday();
+    if (!f) return "";
+    return `
+      <section class="panel sabias" aria-label="Visste du at?">
+        <button class="sabias-head" id="sabias-open" aria-expanded="false" aria-controls="sabias-body">
+          <span class="sabias-tag" lang="es">¿Sabías que…?</span>
+          <span class="sabias-place" lang="es">${esc(f[0])}</span>
+          <svg class="sabias-chev" width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div id="sabias-body" hidden>
+        <p class="sabias-es" lang="es">${esc(f[1])}</p>
+        <button class="help-toggle" id="sabias-toggle" aria-expanded="false" aria-controls="sabias-no">På norsk <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <p class="sabias-no" id="sabias-no" hidden>${esc(f[2])}</p>
+        </div>
+      </section>`;
   }
 
   /* Stopp taletimeren (nytt kort, nytt nivå, eller den er ferdig) */
@@ -722,14 +770,27 @@
 
   function renderTab() {
     $$(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+    if (viaje && tab !== "viaje") viaje.stop();
+    paintBadge();
+    renderedDay = todayStr();
     const view = $("#view");
     if (tab === "deck") view.innerHTML = deckView();
-    else if (tab === "daily") view.innerHTML = dailyView();
     else if (tab === "favs") view.innerHTML = favsView();
     else if (tab === "spill") view.innerHTML = spill ? spill.view() : "";
+    else if (tab === "viaje") view.innerHTML = viaje ? viaje.view() : "";
     else view.innerHTML = settingsView();
     bindTabContent();
     view.scrollTop = 0;
+  }
+
+  /* En prikk på Reisen i menyen når noe venter der: dagens sted, eller en
+     ankomst som ikke er sett. Den er borte når bilen har kjørt for dagen. */
+  function paintBadge() {
+    const b = $('.tab[data-tab="viaje"]');
+    if (!b) return;
+    const on = !!viaje && viaje.waiting();
+    b.classList.toggle("dot", on);
+    b.setAttribute("aria-label", on ? "Reisen. Dagens sted venter" : "Reisen");
   }
 
   function levelChips() {
@@ -742,11 +803,7 @@
     const idx = currentCard(state.level);
     const total = DECKS[state.level].length;
     const left = state.queues[state.level].length;
-    const banner = pendingDaily()
-      ? `<div class="pending-banner" id="pending-banner">☕ Dagens kort ligger klart – trykk her for å se det</div>`
-      : "";
     return `
-      ${banner}
       ${levelChips()}
       ${cardHTML(state.level, idx, { peekAlt: state.seenCount[state.level] || 0 })}
       <div class="deck-progress">${left} uleste kort igjen på nivå ${state.level}</div>
@@ -754,29 +811,14 @@
     `;
   }
 
-  function dailyView() {
-    const d = new Date();
-    const dateEs = DIAS[d.getDay()] + " " + d.getDate() + " de " + MESES[d.getMonth()];
-    const idx = dailyIndex(state.level, todayStr());
-    state.notifiedDate = todayStr(); // dagens kort er sett
-    dailyShown = todayStr();
-    touchStreak(); // å ta dagens kort teller som en dag i rekka
-    save();
-    return `
-      <div class="daily-date">${dateEs}</div>
-      <div class="daily-note">Samme kort hele dagen – perfekt til kaffen. Nytt i morgen.</div>
-      ${cardHTML(state.level, idx, { noNext: true, peekAlt: new Date().getDate() })}
-    `;
-  }
-
   function favsView() {
     if (state.favs.length === 0) {
-      return `<div class="empty">
+      return `${sabiasHTML()}<div class="empty">
         <div class="big">Ingen favoritter ennå</div>
         Trykk på hjertet på et kort dere vil snakke om igjen.
       </div>`;
     }
-    return `<div class="section-label">Kort dere har lagret</div>` + state.favs
+    return `${sabiasHTML()}<div class="section-label">Kort dere har lagret</div>` + state.favs
       .slice()
       .reverse()
       .map((id) => {
@@ -828,7 +870,7 @@
       <div class="section-label">Påminnelser</div>
       <div class="panel">
         <h3>Nytt kort-varsel</h3>
-        <p class="desc">Få et lite puff når dagens kort er klart – dere velger når.</p>
+        <p class="desc">Få et lite puff om å trekke et kort – dere velger når.</p>
         <div class="row">
           <label class="main" for="notif-toggle">Varsler</label>
           <span class="switch"><input type="checkbox" id="notif-toggle" ${n.on ? "checked" : ""}><span class="knob"></span></span>
@@ -869,6 +911,10 @@
   function bindTabContent() {
     const view = $("#view");
 
+    if (tab === "viaje" && viaje) viaje.bind(view);
+
+    bindSabias(view);
+
     $$(".level-chip", view).forEach((b) =>
       b.addEventListener("click", () => {
         if (state.level === b.dataset.level) return;
@@ -882,10 +928,7 @@
       })
     );
 
-    if (tab === "deck" || tab === "daily") bindCard(view, { noSwipe: tab === "daily" });
-
-    const banner = $("#pending-banner", view);
-    if (banner) banner.addEventListener("click", () => { tab = "daily"; renderTab(); });
+    if (tab === "deck") bindCard(view, {});
 
     if (tab === "favs") {
       $$(".fav-remove", view).forEach((b) =>
@@ -1185,7 +1228,7 @@
 
   function dailyVarsel() {
     const v = self.VARSLER || [];
-    return v[hashStr(todayStr()) % v.length] || { t: "☕ Dagens spanskkort er klart", b: "" };
+    return v[hashStr(todayStr()) % v.length] || { t: "☕ Tid for et spanskkort", b: "" };
   }
 
   async function fireNotification() {
@@ -1202,7 +1245,7 @@
           icon: "icons/icon-192.png",
           badge: "icons/icon-192.png",
           tag: "sobremesa-daily",
-          data: { url: "./app.html#daily" },
+          data: { url: "./app.html#deck" },
         });
         state.notifiedDate = todayStr();
         save();
@@ -1247,7 +1290,7 @@
           body: v.b,
           icon: "icons/icon-192.png",
           badge: "icons/icon-192.png",
-          data: { url: "./app.html#daily" },
+          data: { url: "./app.html#deck" },
         });
         toast("Testvarsel vist. Planlagte varsler vises bare mens appen er åpen.");
       } else {
@@ -1278,18 +1321,6 @@
         }
       }
     } catch (e) { /* støttes ikke – greit */ }
-  }
-
-  /* Var det et varsel som skulle gått av tidligere i dag? */
-  function pendingDaily() {
-    const n = state.notif;
-    if (!n.on || state.notifiedDate === todayStr()) return false;
-    const weekday = (new Date().getDay() + 6) % 7;
-    if (!n.days.includes(weekday)) return false;
-    const [hh, mm] = n.time.split(":").map(Number);
-    const due = new Date();
-    due.setHours(hh, mm, 0, 0);
-    return Date.now() > due.getTime();
   }
 
   /* ── Kalenderpåminnelse (.ics) ── */
@@ -1329,12 +1360,12 @@
       "DTSTART:" + fmt(first),
       "DURATION:PT15M",
       "RRULE:FREQ=WEEKLY;BYDAY=" + byday,
-      "SUMMARY:☕ Dagens spanskkort",
-      "DESCRIPTION:Trekk dagens kort og ta praten: " + url + "#daily",
+      "SUMMARY:☕ Spanskkort",
+      "DESCRIPTION:Trekk et kort og ta praten: " + url,
       "URL:" + url,
       "BEGIN:VALARM",
       "ACTION:DISPLAY",
-      "DESCRIPTION:Dagens spanskkort er klart",
+      "DESCRIPTION:Tid for et spanskkort",
       "TRIGGER:PT0S",
       "END:VALARM",
       "END:VEVENT",
@@ -1392,7 +1423,7 @@
       save();
       root.innerHTML = "";
       renderTab();
-      announceSpill(); // nye brukere får også vite om spillet
+      announceSpill(true); // nye brukere får også vite om spillet og reisen
     });
   }
 
@@ -1401,14 +1432,28 @@
   const spill = self.SPILL
     ? self.SPILL({
         state, save, $, $$, esc, shuffle, toast, touchStreak, confirmTap,
+        // et fullført spill kjører bilen til dagens sted (se js/viaje.js)
+        onGameWon: () => (viaje ? viaje.unlock() : null),
+        goViaje: () => { tab = "viaje"; renderTab(); },
         lue: NAVIDAD ? LUE_SVG : "",
         rerender: () => { if (tab === "spill") renderTab(); },
       })
     : null;
 
-  /* Meldingen om at Spill er nytt. Vises til den er lest, og aldri etter det. */
-  function announceSpill() {
-    if (spill) setTimeout(() => spill.announce(() => { tab = "spill"; renderTab(); }), 700);
+  /* Bilturen gjennom Spania («Reisen»-fanen) */
+  viaje = self.VIAJE && spill
+    ? self.VIAJE({
+        state, save, $, $$, esc, todayStr,
+        avatar: spill.avatar,
+        goTab: (t) => { tab = t; renderTab(); },
+        rerender: () => { if (tab === "viaje") renderTab(); },
+      })
+    : null;
+
+  /* Meldingen om det som er nytt. Vises til den er lest, og aldri etter det.
+     fresh: brukeren har nettopp valgt nivå, så ingenting er «nytt» for dem. */
+  function announceSpill(fresh) {
+    if (spill) setTimeout(() => spill.announce((t) => { tab = t; renderTab(); }, fresh), 700);
   }
 
   /* ── Oppstart ── */
@@ -1424,9 +1469,11 @@
     navigator.serviceWorker.register("sw.js").then((reg) => {
       // En installert app kan ligge åpen i dagevis. Se derfor etter ny utgave
       // hver gang appen kommer fram igjen, ikke bare når den startes.
-      document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) reg.update().catch(() => {});
-      });
+      const check = () => { if (!document.hidden) reg.update().catch(() => {}); };
+      document.addEventListener("visibilitychange", check);
+      // … og mens den ligger framme, og når nettet kommer tilbake
+      setInterval(check, 30 * 60 * 1000);
+      window.addEventListener("online", check);
     }).catch(() => {});
   }
 
@@ -1441,10 +1488,14 @@
       timerEnd > Date.now() ||
       !state.onboarded ||
       !!$(".nytt-backdrop") ||
+      !!$(".v-sheet-backdrop") ||
+      (tab === "viaje" && !!viaje && viaje.busy()) ||
       /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "");
     const attempt = () => {
       if (busy()) return false;
       save();
+      // Etter omlastingen åpnes appen i fanen man sto i, ikke i Kort
+      try { sessionStorage.setItem("sobremesa-tab", tab); } catch (e) { /* ignorer */ }
       location.reload();
       return true;
     };
@@ -1466,12 +1517,15 @@
     } catch (e) { /* uten farge går det også */ }
   }
 
-  /* Varselet åpner appen på «#daily». Er appen alt åpen, lastes ikke siden på
+  /* Varselet åpner appen på «#deck». Er appen alt åpen, lastes ikke siden på
      nytt, så merket må følges også etter oppstart. Det fjernes når det er
      brukt, slik at neste trykk på et varsel alltid gir en endring. */
+  // «daily» er merket fra den tiden appen hadde dagens kort. Eldre varsler og
+  // kalenderpåminnelser bruker det fortsatt, og de åpner nå Kort-fanen.
+  const HASH_TABS = { deck: "deck", daily: "deck", spill: "spill" };
   function consumeHash() {
-    const h = location.hash.slice(1);
-    if (h !== "daily" && h !== "spill") return false;
+    const h = HASH_TABS[location.hash.slice(1)];
+    if (!h) return false;
     tab = h;
     closeFavOverlay();
     try {
@@ -1484,6 +1538,13 @@
   function closeFavOverlay() {
     if ($("#close-overlay")) $("#overlay-root").innerHTML = "";
   }
+
+  // Fanen man sto i da appen lastet seg på nytt etter en oppdatering
+  try {
+    const back = sessionStorage.getItem("sobremesa-tab");
+    sessionStorage.removeItem("sobremesa-tab");
+    if (["deck", "spill", "viaje", "favs", "settings"].includes(back)) tab = back;
+  } catch (e) { /* ignorer */ }
 
   consumeHash();
   window.addEventListener("hashchange", () => {
@@ -1499,8 +1560,8 @@
         reloadWhenIdle();
         return;
       }
-      const t = e.data && e.data.type === "sobremesa-open" ? e.data.tab : "";
-      if (t === "daily" || t === "spill") {
+      const t = e.data && e.data.type === "sobremesa-open" ? HASH_TABS[e.data.tab] : "";
+      if (t) {
         tab = t;
         closeFavOverlay();
         renderTab();
@@ -1531,11 +1592,14 @@
       mirrorToSW(); // henter også datoen service workeren eventuelt har varslet på
       if (timerEnd > Date.now()) holdScreen(true); // skjermlåsen slippes når appen skjules
       renderStreak(); // dagen kan ha skiftet mens appen lå i bakgrunnen
-      // Tegn bare på nytt når banneret faktisk skal dukke opp – ellers
-      // ville kortet blitt bygget om (og gester avbrutt) ved hver retur
-      if (tab === "deck" && pendingDaily() && !$("#pending-banner")) renderTab();
-      // Dagens kort skal være dagens, også når appen har ligget åpen over natta
-      if (tab === "daily" && dailyShown !== todayStr()) renderTab();
+      // Reisen følger dagen: «I morgen venter et nytt sted» gjelder ikke dagen etter.
+      // Kort-fanen tegnes ikke på nytt, for da ville kortet blitt bygget om (og
+      // gester avbrutt) ved hver retur. I Favoritter byttes bare «¿Sabías que…?» ut.
+      if (renderedDay !== todayStr()) {
+        if (tab === "viaje") renderTab();
+        else if (tab === "favs") { refreshSabias(); renderedDay = todayStr(); }
+      }
+      paintBadge();
     }
   });
 

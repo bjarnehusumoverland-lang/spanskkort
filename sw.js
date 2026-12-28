@@ -1,5 +1,5 @@
 /* Sobremesas · service worker */
-const VERSION = "sobremesas-v39";
+const VERSION = "sobremesas-v68";
 const SHELL = [
   "./",
   "index.html",
@@ -12,6 +12,8 @@ const SHELL = [
   "css/style.css",
   "js/app.js",
   "js/spill.js",
+  "js/viaje.js",
+  "js/viaje-arte.js",
   "js/data/juego-b1.js",
   "js/data/juego-b2.js",
   "js/data/juego-c1.js",
@@ -22,6 +24,8 @@ const SHELL = [
   "js/data/b2.js",
   "js/data/c1.js",
   "js/data/c2.js",
+  "js/data/sabias.js",
+  "js/data/ruta.js",
   "manifest.webmanifest",
   "icons/favicon.svg",
   "icons/icon-192.png",
@@ -141,14 +145,14 @@ async function maybeNotify() {
     if (Date.now() < due.getTime()) return;
 
     const varsler = self.VARSLER || [];
-    const v = varsler[hashStr(todayStr()) % varsler.length] || { t: "☕ Dagens spanskkort er klart", b: "" };
+    const v = varsler[hashStr(todayStr()) % varsler.length] || { t: "☕ Tid for et spanskkort", b: "" };
 
     await self.registration.showNotification(v.t, {
       body: v.b,
       icon: "icons/icon-192.png",
       badge: "icons/icon-192.png",
       tag: "sobremesa-daily",
-      data: { url: "./app.html#daily" },
+      data: { url: "./app.html#deck" },
     });
 
     st.notifiedDate = todayStr();
@@ -156,8 +160,12 @@ async function maybeNotify() {
   } catch (e) { /* ignorer */ }
 }
 
+/* Se etter ny utgave av appen i bakgrunnen. Da er oppdateringen alt hentet
+   neste gang appen åpnes, i stedet for at den først hentes da. */
+const checkForUpdate = () => self.registration.update().catch(() => {});
+
 self.addEventListener("periodicsync", (e) => {
-  if (e.tag === "sobremesa-daily") e.waitUntil(maybeNotify());
+  if (e.tag === "sobremesa-daily") e.waitUntil(maybeNotify().then(checkForUpdate));
 });
 
 /* ── Push fra varseltjenesten: virker også når appen er lukket ──
@@ -178,7 +186,7 @@ async function markNotifiedToday() {
 
 self.addEventListener("push", (e) => {
   const varsler = self.VARSLER || [];
-  const v = varsler[hashStr(todayStr()) % varsler.length] || { t: "☕ Dagens spanskkort er klart", b: "" };
+  const v = varsler[hashStr(todayStr()) % varsler.length] || { t: "☕ Tid for et spanskkort", b: "" };
   e.waitUntil(
     self.registration.showNotification(v.t, {
       body: v.b,
@@ -186,8 +194,8 @@ self.addEventListener("push", (e) => {
       badge: "icons/icon-192.png",
       tag: "sobremesa-daily",
       renotify: true,
-      data: { url: "./app.html#daily" },
-    }).then(markNotifiedToday)
+      data: { url: "./app.html#deck" },
+    }).then(markNotifiedToday).then(checkForUpdate)
   );
 });
 

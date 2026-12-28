@@ -90,7 +90,7 @@
   const PAUSE_SVG = icon('<path d="M9 6v12M15 6v12"/>');
 
   self.SPILL = function (api) {
-    const { state, save, $, $$, esc, shuffle, toast, touchStreak, confirmTap, rerender, lue } = api;
+    const { state, save, $, $$, esc, shuffle, toast, touchStreak, confirmTap, rerender, lue, onGameWon, goViaje } = api;
 
     /* ── Tilstand ── */
 
@@ -306,6 +306,7 @@
     let spinTimer = null;
     let pending = [];
     let rolling = false;
+    let counting = false; // 3-2-1 før setningen i Caza el error
 
     function startClock(fn) {
       stopClock();
@@ -329,6 +330,7 @@
       pending.forEach(clearTimeout);
       pending = [];
       rolling = false;
+      counting = false;
     }
 
     /* Et dobbelttrykk skal ikke gå tvers gjennom til neste skjerm. Knappene der
@@ -1075,6 +1077,8 @@
       let lastSec = -1;
 
       const end = (winner, timedOut) => {
+        // Tiden kan gå ut i samme øyeblikk som begge har trykket feil
+        if (over) return;
         over = true;
         live = false;
         stopClock();
@@ -1147,6 +1151,7 @@
             });
           });
         });
+        counting = false;
         live = true;
         deadline = performance.now() + total;
         sound.land();
@@ -1163,6 +1168,7 @@
         later(step, 700);
       };
       halves.forEach((h, p) => say(p, "Ett ord i setningen er feil"));
+      counting = true;
       step();
     }
 
@@ -1328,6 +1334,8 @@
         g.winner = st.who;
         J().stats.played++;
         J().stats.wins[st.who]++;
+        // Et fullført spill kjører bilen til dagens sted, hvis den ikke alt har vært der i dag
+        g.viaje = onGameWon ? !!onGameWon() : false;
         sound.win();
       } else {
         g.phase = "result";
@@ -1415,8 +1423,10 @@
             </div>
           </div>` : ""}
         </div>
-        <button class="j-btn gold" id="j-rematch">Omkamp</button>
-        <button class="j-btn ghost" id="j-done">Ferdig for nå</button>`;
+        ${g.viaje ? `<button class="j-btn gold" id="j-viaje">Kjør videre →</button>
+        <button class="j-btn ghost" id="j-rematch">Omkamp</button>`
+          : `<button class="j-btn gold" id="j-rematch">Omkamp</button>
+        <button class="j-btn ghost" id="j-done">Ferdig for nå</button>`}`;
     }
 
     function bindWon(g, el) {
@@ -1424,7 +1434,13 @@
         newGame(1 - g.winner);
         render();
       });
-      $("#j-done", el).addEventListener("click", close);
+      const done = $("#j-done", el);
+      if (done) done.addEventListener("click", close);
+      const kjor = $("#j-viaje", el);
+      if (kjor) kjor.addEventListener("click", () => {
+        close();
+        if (goViaje) goViaje();
+      });
     }
 
     /* Forlater man appen midt i et kort, stopper klokka. Kortet tas opp igjen fra «gjør klar». */
@@ -1432,8 +1448,9 @@
       if (!isOpen) return;
       const g = game();
       if (document.hidden) {
-        // bare kort med klokke i gang trenger å tas opp på nytt
-        if (g && g.phase === "play" && clock) {
+        // Kort med klokke i gang tas opp på nytt, og nedtellingen før en setning
+        // også: ellers starter runden mens ingen ser på
+        if (g && g.phase === "play" && (clock || counting)) {
           g.phase = "intro";
           save();
           render();
@@ -1451,36 +1468,56 @@
 
     const READ_MS = 2000;
     /* Utgaven av meldingen. Øk tallet når noe nytt skal fortelles til dem
-       som alt har lest den forrige. Utgave 1 var at Spill-fanen kom. */
-    const NEWS = 2;
+       som alt har lest den forrige. Utgave 1 var at Spill-fanen kom, utgave 2
+       Traduce, Caza el error og eget nivå, utgave 3 Reisen og «¿Sabías que…?», og at dagens kort ble tatt ut. */
+    const NEWS = 3;
+    const BIL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16.5H3V13l2.2-.9L8 8h7l3.2 4.1 2.3.7c.6.2 1 .7 1 1.4v2.3H19M8 16.5h7M5.2 12.1h13M12 8v4.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="16.7" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="16.7" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
 
-    function announce(onTry) {
+    /* go(fane) åpner fanen knappen peker på. fresh: brukeren har nettopp valgt
+       nivå i velkomsten, og får spillet og reisen presentert som en del av
+       appen, ikke som noe nytt. */
+    function announce(go, fresh) {
       const seen = J().newsSeen || (J().introSeen ? 1 : 0);
       if (seen >= NEWS || !hasContent() || $(".nytt-backdrop")) return;
       // Har man aldri lest om spillet, er alt nytt, og den første meldingen
-      // dekker det. Ellers fortelles bare det som er kommet til siden.
+      // dekker det. Alle andre får utgave 2 og 3 samlet i én melding, også de
+      // som alt har lest utgave 2: slik blir det én stor oppdatering.
       const first = seen === 0;
-      const icons = first ? PLAYABLE : ["traduce", "error"];
+      const icons = PLAYABLE.map((f) => `<span class="j-cat-${f}">${CATS[f].icon}</span>`);
+      const bil = `<span style="--cat:#D8621F">${BIL}</span>`;
+      // Én brikke for hver nyhet: reisen, de to nye spillene, «¿Sabías que…?» og kortene
+      const nyheter = bil
+        + ["traduce", "error"].map((f) => `<span class="j-cat-${f}">${CATS[f].icon}</span>`).join("")
+        + '<span style="--cat:#B98718"><b>¿?</b></span>'
+        + '<span style="--cat:#5E7B4A"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="3.5" width="13" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 8h6M9 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>';
 
       const el = document.createElement("div");
       el.className = "nytt-backdrop";
       el.innerHTML = `
         <div class="nytt" role="dialog" aria-modal="true" aria-labelledby="nytt-title">
           <div class="nytt-icons" aria-hidden="true">
-            ${icons.map((f) => `<span class="j-cat-${f}">${CATS[f].icon}</span>`).join("")}
+            ${first ? icons.slice(0, 6).join("") + bil : nyheter}
           </div>
-          <div class="nytt-tag">Nytt i appen</div>
-          ${first
-            ? `<h2 id="nytt-title">Julegaven som fortsetter å gi</h2>
-          <p>Trodde dere at dere var ferdige med å pakke opp? Nå har appen fått spill. Kast terningen og kjemp om kortene: gjett svaret, forklar ordet, mim eller ta en ordduell.</p>`
-            : `<h2 id="nytt-title">Julegaven som fortsetter å gi, gir enda litt til</h2>
+          <div class="nytt-tag">${fresh && first ? "Også i appen" : "Nytt i appen"}</div>
+          ${first && fresh
+            ? `<h2 id="nytt-title">Spill dere gjennom Spania</h2>
+          <p>Kast terningen og kjemp om kortene. Hver dag dere fullfører et spill, kjører dere videre til et nytt sted i Spania.</p>`
+            : first
+              ? `<h2 id="nytt-title">Julegaven som fortsetter å gi</h2>
+          <p>Trodde dere at dere var ferdige med å pakke opp? Nå har appen fått spill. Kast terningen og kjemp om kortene. Hver dag dere fullfører et spill, kjører dere videre til et nytt sted i Spania.</p>`
+              : `<h2 id="nytt-title">Julegaven som fortsetter å gi, tar dere med på tur</h2>
           <ul class="nytt-list">
-            <li><b lang="es">Traduce</b> Kapp om glosene fra samtalekortene.</li>
+            <li><b>Reisen</b> Hver dag dere fullfører et spill, kjører dere videre til et nytt sted i Spania.</li>
+            <li><b lang="es">Traduce</b> Oversett glosene fra samtalekortene før tiden går ut.</li>
             <li><b lang="es">Caza el error</b> Førstemann til å finne feilen i setningen vinner.</li>
             <li><b>Eget nivå</b> Dere kan spille på hvert deres nivå.</li>
+            <li><b lang="es">¿Sabías que…?</b> Hver dag en liten ting om Spania, øverst i Favoritter.</li>
+            <li><b>Dagens kort</b> Det er tatt ut. Kortene trekker dere fra bunken, som før.</li>
           </ul>`}
-          <button class="btn-next" id="nytt-try">Prøv spillet →</button>
-          <button class="btn-secondary" id="nytt-later">Senere</button>
+          <div class="nytt-actions">
+            <button class="btn-next" id="nytt-try">${first ? "Prøv spillet →" : "Se reisen →"}</button>
+            <button class="btn-secondary" id="nytt-later">Senere</button>
+          </div>
         </div>`;
       document.body.appendChild(el);
 
@@ -1491,7 +1528,7 @@
       sheet.classList.add("waiting");
       setTimeout(() => sheet.classList.remove("waiting"), READ_MS);
       let closed = false;
-      const done = (go) => {
+      const done = (open) => {
         if (closed || performance.now() - shownAt < READ_MS) return;
         closed = true;
         J().introSeen = true;
@@ -1499,13 +1536,13 @@
         save();
         el.classList.add("closing");
         setTimeout(() => el.remove(), 220);
-        if (go) onTry();
+        if (open) go(first ? "spill" : "viaje");
       };
 
       $("#nytt-later", el).addEventListener("click", () => done(false));
       $("#nytt-try", el).addEventListener("click", () => done(true));
     }
 
-    return { view: lobbyView, bind: bindLobby, open: open, announce: announce };
+    return { view: lobbyView, bind: bindLobby, open: open, announce: announce, avatar: avatar };
   };
 })();
