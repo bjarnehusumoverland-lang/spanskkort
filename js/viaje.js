@@ -294,11 +294,42 @@
     }
 
     /* Veien: bilen står i den nærmeste filen, og de to går ut på veiskulderen */
-    const ROAD = `<rect y="170" width="360" height="30" fill="#7A756F"/>
-          <rect y="168.5" width="360" height="2.5" fill="#CFC6B3"/>
-          <g fill="#F3EEE2" opacity=".85">${Array.from({ length: 13 }, (_, i) => `<rect x="${6 + i * 29}" y="177.2" width="15" height="1.6"/>`).join("")}</g>
-          <rect y="193.5" width="360" height="6.5" fill="#D9CBB0"/>
-          <rect y="192.6" width="360" height="1.2" fill="#F3EEE2" opacity=".85"/>`;
+    const road = (w) => `<rect y="170" width="${w}" height="30" fill="#7A756F"/>
+          <rect y="168.5" width="${w}" height="2.5" fill="#CFC6B3"/>
+          <g fill="#F3EEE2" opacity=".85">${Array.from({ length: Math.ceil(w / 29) }, (_, i) => `<rect x="${6 + i * 29}" y="177.2" width="15" height="1.6"/>`).join("")}</g>
+          <rect y="193.5" width="${w}" height="6.5" fill="#D9CBB0"/>
+          <rect y="192.6" width="${w}" height="1.2" fill="#F3EEE2" opacity=".85"/>`;
+    const ROAD = road(360);
+
+    /* Turen til dagens sted: en lang remse som glir forbi bak bilen. Først
+       stedet dere kjører fra, så et stykke landskap, og til slutt dagens sted,
+       som først kommer til syne når turen nesten er over. Remsa er 1440 bred:
+       360 + 720 + 360. Stedene toner over i landskapet, så det ikke blir en
+       skarp kant der havet eller fjellene deres slutter. Farten står i
+       v-trip i css/style.css: bilen kjører ut, holder jevn fart og bremser inn. */
+    const TRIP_W = 1440;
+    const TRIP_MS = 6500;
+    const olive = (x, k) => `<rect x="${x - 1.5 * k}" y="${170 - 12 * k}" width="${3 * k}" height="${12 * k}" fill="#7A5A3A"/><ellipse cx="${x}" cy="${170 - 17 * k}" rx="${11 * k}" ry="${8.5 * k}" fill="#6F8B5A"/>`;
+    const LANDSCAPE = `<path d="M300 170 V142 Q380 106 470 128 T650 112 T830 126 T1010 110 T1140 140 V170Z" fill="#CBD3AE"/>
+          <path d="M300 170 V155 Q400 135 500 150 T700 142 T900 150 T1140 155 V170Z" fill="#A9BC8A"/>
+          ${house(452, 131, 20, 15)}${house(476, 136, 16, 12)}
+          ${cypress(398, 170, 34)}${cypress(411, 170, 26)}
+          ${olive(540, 1)}${olive(566, 1.15)}${olive(597, 0.95)}${olive(626, 1.1)}
+          <rect x="694" y="134" width="14" height="36" fill="#FFFDF8"/><path d="M692 134 L701 122 L710 134Z" fill="#3A302A"/>
+          <path d="M701 131 l-16 -13 M701 131 l16 -13 M701 131 l-14 13 M701 131 l14 13" stroke="#5A4A3A" stroke-width="2" stroke-linecap="round"/>
+          ${cypress(768, 170, 30)}
+          ${house(798, 148, 26, 22)}
+          ${olive(850, 1.1)}${olive(880, 0.9)}
+          ${house(948, 122, 16, 12)}${house(968, 116, 18, 14)}${house(990, 124, 15, 11)}
+          <rect x="976" y="98" width="6" height="18" fill="#FFFDF8"/><path d="M974 98 L979 90 L984 98Z" fill="#BE4B23"/>
+          ${cypress(924, 170, 32)}${olive(1040, 1.05)}${olive(1068, 0.9)}${cypress(1104, 170, 28)}`;
+    const TRIP_DEFS = `<defs>
+            <linearGradient id="v-fo" gradientUnits="userSpaceOnUse" x1="318" x2="360"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+            <mask id="v-mo" maskUnits="userSpaceOnUse" x="0" y="0" width="360" height="200"><rect width="360" height="200" fill="url(#v-fo)"/></mask>
+            <linearGradient id="v-fi" gradientUnits="userSpaceOnUse" x1="0" x2="42"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient>
+            <mask id="v-mi" maskUnits="userSpaceOnUse" x="0" y="0" width="460" height="200"><rect width="460" height="200" fill="url(#v-fi)"/></mask>
+          </defs>`;
+    const calm = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
 
     /* Bilen: en oransje Citroën C4 sett fra siden, på vei mot høyre. Tegnet
        med litt høyere vinduer enn den ekte, så hodene får plass i dem. */
@@ -333,12 +364,11 @@
             ${wheel(55)}${wheel(197)}
           </svg>`;
 
-    function sceneHTML(at, off, driving) {
-      // Hjemme står bilen foran blokken i Higuerón West, og skiltet sier Fuengirola
-      const sign = esc(at === CASA ? RUTA[HOME][NAME] : RUTA[at][NAME]);
-      // Bak bilen står det stedet er kjent for. Mangler tegningen, står et vanlig hus der.
-      const own = artOf(at);
-      const behind = own
+    /* Det som står bak bilen på et sted: det stedet er kjent for. Mangler
+       tegningen, står et vanlig hus der. */
+    function behindOf(p) {
+      const own = artOf(p);
+      return own
         ? `${backdrop(own[0], 360, 170)}<g transform="translate(206 20)">${own[1]()}</g>`
         : `<path d="M0 132 Q60 92 130 120 T260 104 T360 118 V200 H0Z" fill="#CBD3AE"/>
           <path d="M0 150 Q90 118 190 142 T360 136 V200 H0Z" fill="#A9BC8A"/>
@@ -347,14 +377,29 @@
           <path d="M254 106 L304 78 L354 106Z" fill="#BE4B23"/>
           <path d="M296 170 v-26 a8 8 0 0 1 16 0 v26Z" fill="#6B4A2E"/>
           <rect x="270" y="130" width="14" height="16" rx="2" fill="#2B5D66"/><rect x="324" y="130" width="14" height="16" rx="2" fill="#2B5D66"/>`;
-      return `<div class="v-scene ${state.viaje.pending || driving ? "arriving" : off ? "landed still" : "still"}" id="v-scene">
-        <svg class="v-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-          <defs><linearGradient id="v-sky" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#F4D7A6"/><stop offset="1" stop-color="#FBEFD9"/></linearGradient></defs>
+    }
+
+    function sceneHTML(at, off, driving) {
+      // Hjemme står bilen foran blokken i Higuerón West, og skiltet sier Fuengirola
+      const sign = esc(at === CASA ? RUTA[HOME][NAME] : RUTA[at][NAME]);
+      // En ankomst som ikke er vist: da kjører bilen hele turen fra stedet den sto
+      const trip = !!state.viaje.pending && !calm();
+      const from = visits().length > 1 ? visits()[visits().length - 2][1] : CASA;
+      const sky = `<defs><linearGradient id="v-sky" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#F4D7A6"/><stop offset="1" stop-color="#FBEFD9"/></linearGradient></defs>
           <rect width="360" height="200" fill="url(#v-sky)"/>
-          <circle cx="150" cy="40" r="18" fill="#F6C560"/>
-          ${behind}
-          ${ROAD}
+          <circle cx="150" cy="40" r="18" fill="#F6C560"/>`;
+      return `<div class="v-scene ${trip ? "trip" : state.viaje.pending || driving ? "arriving" : off ? "landed still" : "still"}" id="v-scene">
+        <svg class="v-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+          ${sky}
+          ${trip ? "" : behindOf(at) + ROAD}
         </svg>
+        ${trip ? `<svg class="v-strip" viewBox="0 0 ${TRIP_W} 200" aria-hidden="true">
+          ${TRIP_DEFS}
+          ${LANDSCAPE}
+          <g mask="url(#v-mo)">${behindOf(from)}</g>
+          <g transform="translate(${TRIP_W - 360} 0)"><g mask="url(#v-mi)">${behindOf(at)}</g></g>
+          ${road(TRIP_W)}
+        </svg>` : ""}
         <div class="v-sign" lang="es"><span>${sign}</span></div>
         <div class="v-car">
           ${CAR}
@@ -635,7 +680,6 @@
       const here = lastVisit();
 
       const scene = $("#v-scene", root);
-      const calm = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
       // De går ut: beina går mens de flytter seg fram foran bilen
       const land = () => {
         if (!scene.isConnected) return;
@@ -652,7 +696,7 @@
         timers.push(setTimeout(() => {
           if (!scene.isConnected) return;
           if (out) land(); else scene.classList.remove("arriving");
-        }, calm ? 0 : 2900));
+        }, calm() ? 0 : 2900));
         return;
       }
 
@@ -667,9 +711,11 @@
         rerender();
         openPlace(here[1], true);
       };
-      if (calm) { land(); timers.push(setTimeout(arrive, 400)); return; }
-      timers.push(setTimeout(land, 2900));
-      timers.push(setTimeout(arrive, 4100));
+      if (calm()) { land(); timers.push(setTimeout(arrive, 400)); return; }
+      // Hele turen vises først når bilen kjører til et nytt sted (se sceneHTML)
+      const drive = scene.classList.contains("trip") ? TRIP_MS + 100 : 2900;
+      timers.push(setTimeout(land, drive));
+      timers.push(setTimeout(arrive, drive + 1200));
     }
 
     /* Noe venter i Reisen: en ankomst som ikke er sett, eller dagens sted */

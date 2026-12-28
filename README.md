@@ -44,8 +44,11 @@ Higuerón West (`VIAJE_CASA` i `js/viaje-arte.js`), uansett hvilken dag man begy
 det Mijas, og Fuengirola blir selv dagens sted når runden er kjørt.
 
 Et fullført spill kjører bilen til dagens stopp. Seiersskjermen får knappen «Kjør
-videre», bilen kjører inn med de to spillerne i vinduene, de går ut og stiller seg ved
-siden av den, og stedets kort åpner seg. Det er ett sted per dag: et spill til samme dag
+videre». Da kjører bilen turen på seks og et halvt sekund: den forlater stedet den sto,
+et landskap med olivenlunder, en vindmølle og en landsby glir forbi, og dagens sted kommer
+først til syne litt over halvveis, med severdigheten helt til slutt. Så går de to ut og
+stiller seg ved siden av bilen, og stedets kort åpner seg. Med «Reduser bevegelse» slått
+på står bilen framme med en gang. Det er ett sted per dag: et spill til samme dag
 låser ikke opp noe nytt. Ankomsten huskes til den er vist (`pending`), så den går ikke
 tapt om man velger omkamp eller appen lastes på nytt før man har sett bilen kjøre inn.
 

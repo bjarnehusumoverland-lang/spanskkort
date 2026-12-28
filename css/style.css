@@ -2221,6 +2221,39 @@ body.navidad .j-note { color: rgba(247, 242, 233, 0.6); }
 .v-scene.arriving .v-wheel { animation: v-spin 0.56s linear 5; }
 .v-scene.arriving .v-sign span { animation: v-sign 0.5s ease 2.5s both; }
 
+/* Turen til dagens sted: remsa med landskapet glir forbi bak bilen. Den hviler
+   på dagens sted, så bildet står riktig også uten animasjon. Bilen kjører ut,
+   holder jevn fart gjennom landskapet og bremser inn mot stedet, som først
+   kommer til syne litt over halvveis. Hjulene ruller i takt med veien, og
+   skiltet kommer først når bilen er framme. */
+.v-strip {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 400%;
+  height: 100%;
+  display: block;
+  transform: translateX(-75%);
+  will-change: transform;
+}
+.v-scene.trip .v-strip { animation: v-trip 6.5s linear both; }
+.v-scene.trip .v-wheel { animation: v-roll 6.5s linear both; }
+.v-scene.trip .v-car { animation: v-bump 0.55s ease-in-out 11; }
+.v-scene.trip .v-sign { animation: v-sign 0.6s ease 6s both; }
+
+@keyframes v-trip {
+  0% { transform: translateX(0); animation-timing-function: cubic-bezier(0.33, 0, 0.67, 0.33); }
+  13.85% { transform: translateX(-6.806%); animation-timing-function: linear; }
+  66.15% { transform: translateX(-58.333%); animation-timing-function: cubic-bezier(0.33, 0.67, 0.67, 1); }
+  100% { transform: translateX(-75%); }
+}
+@keyframes v-roll {
+  0% { transform: rotate(0deg); animation-timing-function: cubic-bezier(0.33, 0, 0.67, 0.33); }
+  13.85% { transform: rotate(425deg); animation-timing-function: linear; }
+  66.15% { transform: rotate(3640deg); animation-timing-function: cubic-bezier(0.33, 0.67, 0.67, 1); }
+  100% { transform: rotate(4680deg); }
+}
+@keyframes v-bump { 50% { transform: translateY(-1.2%); } }
 @keyframes v-arrive { from { transform: translateX(-130%); } }
 @keyframes v-spin { to { transform: rotate(360deg); } }
 @keyframes v-sign { from { opacity: 0; } }
@@ -2389,6 +2422,7 @@ body.navidad .v-status, body.navidad .v-print-name { color: #F7F2E9; }
 .v-sheet .btn-next { display: block; width: 100%; margin-top: 10px; }
 
 @media (prefers-reduced-motion: reduce) {
+  .v-scene.trip .v-strip, .v-scene.trip .v-car, .v-scene.trip .v-wheel, .v-scene.trip .v-sign,
   .v-scene.arriving .v-car, .v-scene.arriving .v-wheel, .v-scene.arriving .v-sign span,
   .v-print.developing .v-print-pic svg, .v-pulse,
   .v-scene .v-leg, .v-scene .v-arm, .v-scene .v-fig { animation: none !important; }
