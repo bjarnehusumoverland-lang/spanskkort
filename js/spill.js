@@ -1414,7 +1414,7 @@
         <div class="j-center j-won">
           <div class="j-won-avatar">${avatar(w)}</div>
           <div class="j-won-tag" lang="es">¡Enhorabuena!</div>
-          <h2 class="j-cat-name" lang="es">¡Ganó ${esc(name(w))}!</h2>
+          <h2 class="j-cat-name" lang="es">¡Ha ganado ${esc(name(w))}!</h2>
           <div class="j-final">${esc(name(0))} <b>${g.scores[0]} – ${g.scores[1]}</b> ${esc(name(1))}</div>
           ${words.length ? `<div class="j-words">
             <div class="help-label">Ord fra runden</div>

@@ -14,6 +14,9 @@ Hvert kort har:
 - **Nyttige gloser** med norsk oversettelse
 - **En liten utfordring** – et grammatikkgrep, en lek eller en vri som gjør samtalen bedre
 
+Språket på samtalekortene og spillkortene ble gått gjennom 29. desember 2026, på spansk og
+norsk.
+
 I tillegg: favoritter, taletimer (2 min hver),
 «X dager på rad»-teller, og fremdrift per nivå (kortene stokkes, ingen gjentakelser før
 du har vært gjennom alle).

@@ -78,7 +78,7 @@ explica: [
 ["el regalo", "gaven"],
 ["la farmacia", "apoteket"],
 ["el ascensor", "heisen"],
-["la almohada", "puta"],
+["la almohada", "puten"],
 ["el despertador", "vekkerklokka"],
 ["la cartera", "lommeboka"],
 ["el camarero", "kelneren"],
@@ -130,7 +130,7 @@ mimica: [
 ["leer el periódico", "lese avisa"],
 ["pelar una naranja", "skrelle en appelsin"],
 ["hacer la cama", "re opp senga"],
-["lavar los platos", "vaske opp"],
+["fregar los platos", "vaske opp"],
 ["pintar una pared", "male en vegg"],
 ["tomar el sol", "sole seg"],
 ["buscar las llaves", "lete etter nøklene"],
@@ -158,7 +158,7 @@ mimica: [
 ["dar la vuelta a la tortilla", "vende omeletten"],
 ["decorar el árbol de Navidad", "pynte juletreet"],
 ["cortar una cebolla", "skjære løk"],
-["ponerse un abrigo", "ta på seg en kåpe"],
+["ponerse un abrigo", "ta på seg en frakk"],
 ],
 
 /* ── Categoría: ordduell ── */

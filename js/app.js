@@ -510,7 +510,7 @@
         favBtn.classList.add("faved");
         favBtn.setAttribute("aria-pressed", "true");
         $("svg path", favBtn).setAttribute("fill", "currentColor");
-        toast("Lagret – finner den igjen under Favoritter");
+        toast("Kortet er lagret under Favoritter");
       }
       save();
     });
